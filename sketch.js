@@ -38,6 +38,7 @@ if (DBG) {
 let simT = 0;                  // 模擬時間（暫停時不累積）
 let fbScene = null;            // 場景 framebuffer（後製的來源畫面）
 let lastMeals = -1;            // 上一幀的進食數（變了就更新 HUD）
+let lastMutSig = "";           // 上一幀的六色特徵簽名（muts.join → 變了就更新 HUD）
 
 // 階段式演化的六段階梯：每吃一隻解鎖一個新的「身體改造」（walker.js 的吞食提示也會用）
 // 階段名 = 「人類演化」敘事（march-of-progress）：弓身 → 低首 → 前肢 → 後肢 → 佝僂直立 → 挺身行走
@@ -105,7 +106,7 @@ function setup() {
   const nW = Math.max(1, Math.min(5, parseInt(wq.get("walkers") || "3", 10) || 3));
   walkers = [];
   levi.walkers = walkers;                 // 讓地行獸互相看得到同伴（分散/讓位用）
-  for (let i = 0; i < nW; i++) walkers.push(new GroundWalker(levi));
+  for (let i = 0; i < nW; i++) walkers.push(new GroundWalker(levi, i));   // human55：出生依序取六色（重生再輪色）
 
   // ── 畫質升級：場景先畫進 framebuffer，再由後製 shader 統一上質感 ──
   // framebuffer = 離屏畫布（GPU 紋理），後製 pass 會對整張畫面做泛光/色散/銳化…
@@ -160,8 +161,16 @@ function setup() {
   // ?hunt=1 → 開場立即發動捕食（自動鎖定最近的一隻）；?burst=1 → 原地放一團爆點
   if (q.get("hunt")) levi.startHunt(walkers);
   if (q.get("burst")) levi.spawnBurst(levi.pose.x, levi.pose.y, levi.pose.z);
-  // ?meals=N → 預設進食次數（人形化程度除錯/截圖用）
+  // ?meals=N → 預設進食數（human55：只影響 HUD 計數，人形化已鎖 0）
   if (q.has("meals")) levi.meals = Math.max(0, parseInt(q.get("meals"), 10) || 0);
+  // ?mut=red:2,blue:1 → 預設六色特徵等級（human55 除錯/截圖用；key 見 MUT_DEFS）
+  if (q.has("mut")) {
+    const MUT_IDX = Object.fromEntries(MUT_DEFS.map((d, i) => [d.key, i]));
+    for (const seg of q.get("mut").split(",")) {
+      const [k, v] = seg.split(":");
+      if (k && k in MUT_IDX) levi.muts[MUT_IDX[k]] = Math.max(0, parseInt(v, 10) || 0);
+    }
+  }
   // ?swallow=1 → 開場就讓「離利維坦最近的一隻」開始被吞；?swallow=hold → 凍結在半路（截圖用）
   if (q.get("swallow")) {
     let w0 = walkers[0], bd = 1e9;
@@ -523,12 +532,13 @@ function draw() {
   if (++fpsCounter % 20 === 0) {
     document.getElementById("stat-fps").textContent = Math.round(frameRate());
   }
-  if (levi.meals !== lastMeals) {
+  const mutSig = levi.muts.join(",");
+  if (levi.meals !== lastMeals || mutSig !== lastMutSig) {
     lastMeals = levi.meals;
+    lastMutSig = mutSig;
     document.getElementById("stat-meals").textContent = lastMeals;
-    // 顯示「目前演化階段」＋ 完成度%
+    // human55：人形化% → 六色特徵收集欄（emoji+等級，0=未收集）
     document.getElementById("stat-alien").textContent =
-      stageName(lastMeals) + " " +
-      Math.round(Math.min(lastMeals, 6) / 6 * 100) + "%";
+      MUT_DEFS.map((d, i) => d.emoji + (levi.muts[i] || 0)).join(" ");
   }
 }

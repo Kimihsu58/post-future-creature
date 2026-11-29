@@ -11,8 +11,9 @@
 // =============================================================================
 
 class GroundWalker {
-  constructor(levi) {
+  constructor(levi, hue = 0) {
     this.levi = levi;                  // 借用利維坦的小工具（地板/障礙/繪製/法線）
+    this.hue = ((hue | 0) % 6 + 6) % 6; // 出生色（與 MUT_DEFS 同序：0紅 1藍 2綠 3黃 4紫 5青）
     this.build();                      // 建甲殼/頭/尾刺/六腳/雙觸鬚
     this.resetPose();                  // 出生點 + 初始步態狀態
   }
@@ -108,13 +109,25 @@ class GroundWalker {
     { side: -1, y: -0.72, lead: -0.34, off: 0.5 },   // 左後（B 組）
   ];
 
+  // ===== human55 六色甲殼色板：吃對應顏色的地形獸 → 解鎖身體特徵（與 MUT_DEFS 同序）=====
+  //   紅(現行原色) 藍 綠 黃 紫 青；每隻出生取一色，重生時輪換下一色 → 集得齊六色
+  static PALETTES = [
+    { name: "紅", shell: [104, 50, 54], head: [96, 46, 50],   tail: [86, 40, 45],  legs: [72, 35, 39],  ant: [78, 37, 41],  eye: [255, 200, 90] },
+    { name: "藍", shell: [54, 72, 118], head: [48, 64, 106],  tail: [42, 56, 94],  legs: [34, 44, 78],  ant: [38, 48, 86],  eye: [130, 225, 255] },
+    { name: "綠", shell: [58, 96, 60],  head: [52, 86, 54],   tail: [46, 76, 48],  legs: [36, 60, 38],  ant: [40, 66, 42],  eye: [175, 255, 150] },
+    { name: "黃", shell: [132, 110, 48], head: [120, 100, 44], tail: [108, 90, 40], legs: [86, 74, 34],  ant: [94, 80, 38],  eye: [255, 245, 150] },
+    { name: "紫", shell: [92, 58, 108], head: [84, 52, 98],   tail: [74, 46, 88],  legs: [58, 38, 70],  ant: [64, 42, 76],  eye: [225, 155, 255] },
+    { name: "青", shell: [48, 104, 108], head: [44, 94, 98],  tail: [40, 84, 88],  legs: [32, 66, 70],  ant: [36, 72, 74],  eye: [150, 255, 250] },
+  ];
+
   build() {
     const L = this.levi;
+    const P = GroundWalker.PALETTES[this.hue];   // 出生色（部件底色全從色板取）
     this.solid = [];
     this.hard = [];          // 硬殼三件（姿態只做剛體旋轉+平移）
 
     // ① 甲殼：中間鼓、前後收尖的 9 環旋轉體
-    const shell = { id: "wShell", base: [], faces: [], mat: 6, color: [104, 50, 54] };
+    const shell = { id: "wShell", base: [], faces: [], mat: 6, color: P.shell };
     const rr = [0.18, 0.34, 0.47, 0.55, 0.58, 0.55, 0.47, 0.36, 0.24];
     this.lathe(shell, rr.map((r, i) =>
       [-1.15 + (i / (rr.length - 1)) * 2.4, r, 0.10]), 10, true, true);
@@ -122,13 +135,13 @@ class GroundWalker {
     this.solid.push(shell); this.hard.push(shell);
 
     // ② 頭：前端一坨 + 尾刺：後端上翹的細尖
-    const head = { id: "wHead", base: [], faces: [], mat: 6, color: [96, 46, 50] };
+    const head = { id: "wHead", base: [], faces: [], mat: 6, color: P.head };
     this.lathe(head, [[1.02, 0.30, 0.08], [1.28, 0.26, 0.14], [1.52, 0.15, 0.22]],
       10, true, false);
     L.finalizePart(head);
     this.solid.push(head); this.hard.push(head);
 
-    const tail = { id: "wTail", base: [], faces: [], mat: 6, color: [86, 40, 45] };
+    const tail = { id: "wTail", base: [], faces: [], mat: 6, color: P.tail };
     this.lathe(tail, [[-1.05, 0.15, 0.10], [-1.35, 0.09, 0.24], [-1.58, 0.02, 0.40]],
       8, true, false);
     L.finalizePart(tail);
@@ -136,7 +149,7 @@ class GroundWalker {
 
     // ③ 六條腿：5 環 × 5 邊的管子；面開一次（拓撲固定），pos 每幀重寫
     this.legs = GroundWalker.LEG_DEFS.map((def, i) => {
-      const part = { id: "wLeg" + i, base: [], faces: [], mat: 6, color: [72, 35, 39] };
+      const part = { id: "wLeg" + i, base: [], faces: [], mat: 6, color: P.legs };
       const tmp = new Array(5 * 5 * 3).fill(0);
       this.writeTube(tmp, [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]],
         0.13, 0.045, 5);
@@ -163,7 +176,7 @@ class GroundWalker {
 
     // ④ 雙觸鬚：4 環小管子；每幀跟著頭 + 尖端隨風擺
     this.ants = [1, -1].map((s, i) => {
-      const part = { id: "wAnt" + i, base: [], faces: [], mat: 6, color: [78, 37, 41] };
+      const part = { id: "wAnt" + i, base: [], faces: [], mat: 6, color: P.ant };
       const tmp = new Array(4 * 4 * 3).fill(0);
       this.writeTube(tmp, [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], 0.045, 0.012, 4);
       part.base = tmp;
@@ -201,6 +214,20 @@ class GroundWalker {
         }
       }
     }
+  }
+
+  // ===========================================================================
+  // 換色（重生輪換六色用）：直接換部件底色陣列 → 下一幀 drawParts 自動吃到新色
+  // ===========================================================================
+  recolor() {
+    const P = GroundWalker.PALETTES[this.hue];
+    const byId = {};
+    for (const pt of this.solid) byId[pt.id] = pt;
+    if (byId.wShell) byId.wShell.color = P.shell;
+    if (byId.wHead) byId.wHead.color = P.head;
+    if (byId.wTail) byId.wTail.color = P.tail;
+    for (let i = 0; i < 6; i++) if (byId["wLeg" + i]) byId["wLeg" + i].color = P.legs;
+    for (let i = 0; i < 2; i++) if (byId["wAnt" + i]) byId["wAnt" + i].color = P.ant;
   }
 
   // ===========================================================================
@@ -325,11 +352,16 @@ class GroundWalker {
       this.scaleK = 1;
       this.levi.spawnBurst(mx2, my2, mz2);
       this.levi.meals = (this.levi.meals || 0) + 1;
-      // 進食後立刻講「解鎖了哪一段演化」
-      const nm = (typeof stageName === "function")
-        ? stageName(this.levi.meals) : "";
-      huntMsg(`⚡ 整隻吞下！（第 ${this.levi.meals} 隻）→ 進化：${nm} —— 5 秒後重生`);
-      // 吞完爆響；每次人形化 +1 再疊「身體重組＝扭塑膠＋嘶吼」
+      // ===== human55：吞下的「顏色」→ 解鎖/強化對應身體特徵（不再變人形）=====
+      const hi = this.hue | 0;
+      const prevLv = this.levi.muts[hi] || 0;
+      this.levi.muts[hi] = prevLv + 1;
+      const def = (typeof MUT_DEFS !== "undefined") ? MUT_DEFS[hi] : null;
+      const feat = def ? (def.emoji + def.name) : "特徵";
+      huntMsg(prevLv === 0
+        ? `⚡ 整隻吞下！（第 ${this.levi.meals} 隻）→ 🧬 解鎖新特徵：${feat}！ —— 5 秒後重生`
+        : `⚡ 整隻吞下！（第 ${this.levi.meals} 隻）→ ${feat} 強化 Lv${prevLv + 1} —— 5 秒後重生`);
+      // 吞完爆響；每次獲得/強化特徵再疊「身體重組＝扭塑膠＋嘶吼」
       if (window.SFX) {
         SFX.swallow();
         if (this.levi.meals >= 1) SFX.evolve();
@@ -345,7 +377,12 @@ class GroundWalker {
     // 被捕食了：消失倒數，時間到就在遠處重生
     if (this.eaten) {
       this.respawnT -= dt;
-      if (this.respawnT <= 0) { this.eaten = false; this.resetPose(); }
+      if (this.respawnT <= 0) {
+        this.eaten = false;
+        this.hue = (this.hue + 1) % GroundWalker.PALETTES.length;  // 換色重生 → 集得齊六色
+        this.recolor();
+        this.resetPose();
+      }
       return;
     }
     // 被咬住了：改跑吞食動畫（整隻縮小吸進嘴裡），不再走路
@@ -530,6 +567,7 @@ class GroundWalker {
     const a = 235 * (0.75 + 0.25 * pulse);       // 中心 alpha（脈動呼吸）
     p.noStroke();
     const cam = this.levi.camEye;
+    const PE = GroundWalker.PALETTES[this.hue].eye;   // 眼色跟隨出生色（human55）
     for (const E of [this.eyeL, this.eyeR]) {
       let dx = cam[0] - E[0], dy = cam[1] - E[1], dz = cam[2] - E[2];
       const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
@@ -539,13 +577,13 @@ class GroundWalker {
                 uz = rx * dy - ry * dx;
       const s = 0.13 * (this.scaleK || 1);       // 光暈半徑（比舊方塊大一圈，但邊緣透明）
       p.beginShape(p.TRIANGLE_FAN);
-      p.fill(255, 200 + 55 * pulse, 90, a);                 // 中心：亮核
+      p.fill(PE[0], Math.min(255, PE[1] + 55 * pulse), PE[2], a);   // 中心：亮核（跟色板）
       p.vertex(E[0], E[1], E[2]);
       const N = 10;
       for (let i = 0; i <= N; i++) {
         const ang = (i / N) * Math.PI * 2;
         const cs = Math.cos(ang) * s, sn = Math.sin(ang) * s;
-        p.fill(255, 140 + 70 * pulse, 45, 0);               // 邊緣：透明 → 柔暈
+        p.fill(PE[0], Math.min(255, PE[1] + 70 * pulse), PE[2], 0);  // 邊緣：透明 → 柔暈（跟色板）
         p.vertex(E[0] + rx * cs + ux * sn,
                  E[1] + ry * cs + uy * sn,
                  E[2] + rz * cs + uz * sn);

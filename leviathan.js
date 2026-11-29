@@ -8,7 +8,24 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human54";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human55";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+
+// ---------------------------------------------------------------------------
+// human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
+//   紅→背脊尖刺 藍→蝠翼展開 綠→甲殼硬化 黃→疾走狂暴 紫→背觸手增生 青→獵殺感應
+//   獲得規則：每色首次吃＝解鎖（lv1），同色重複吃＝小幅強化（lv+1），新色開新能力
+//   人形化鎖 0（MUT_EVOLVE）：humanStage() 永遠回全 0、uAlien 恆 0 → 臉/手/腿/站姿永不出現
+//   （人形相關程式碼全數保留不刪，只是不再觸發）
+// ---------------------------------------------------------------------------
+const MUT_EVOLVE = true;
+const MUT_DEFS = [
+  { key: "red",    emoji: "🔴", name: "背脊尖刺" },
+  { key: "blue",   emoji: "🔵", name: "蝠翼展開" },
+  { key: "green",  emoji: "🟢", name: "甲殼硬化" },
+  { key: "yellow", emoji: "🟡", name: "疾走狂暴" },
+  { key: "purple", emoji: "🟣", name: "背觸手增生" },
+  { key: "cyan",   emoji: "🔷", name: "獵殺感應" },
+];
 
 // ---------------------------------------------------------------------------
 // GLSL 着色器：有機深海皮層 / 純生物發光 都靠它
@@ -48,6 +65,7 @@ uniform float uShine;          // 高光銳度（大=小而亮的濕點、小=�
 uniform float uAO;             // 假環境光遮蔽強度（朝下的面變深 → 貼地感）
 uniform float uFFlip;          // framebuffer 內渲染時投影會上下翻轉（繞序跟著反）→ gl_FrontFacing 判斷要對調
 uniform float uAlien;          // 人形化程度 0~1（每吞一隻地行獸累積）→ 蒼白人膚 + 黑紅血管皺褶（威可那）
+uniform float uChitin;         // 🟢甲殼硬化 0~1（human55 特徵）→ 幾丁質板節帶爬上皮膚（只有身體繪製群組給非 0）
 uniform float uMottle;         // 環境地表大尺度色斑 0/1（只給海床/紅土開 → 斑駁更寫實）
 uniform float uFogStart;       // 距離霧起始距離（環境近起 → 景深；生物晚起 → 主體清楚）
 uniform float uFogDens;        // 距離霧密度（越大越快融進地平霾）
@@ -252,6 +270,18 @@ void main() {
     warm = mix(warm, vec3(0.55, 0.10, 0.12), uAlien * 0.70);   // 透光轉暗紅血色
     veinGlow = vein * uAlien * (0.35 + 0.45 * uBio);           // 血管微微暗紅發光
   }
+  // 🟢甲殼硬化（uChitin，human55）：幾丁質板節帶爬上皮膚 —— 沿身體長軸（物件 y）的
+  //   橫向板節 + 接縫沉暗 + 硬殼亮斑（語彙同 mat6 甲殼）；只有身體繪製群組給非 0
+  if (uChitin > 0.001) {
+    float mB = sin(tp.y * 9.0);                        // 橫向板節帶
+    float mBand = 0.5 + 0.5 * mB;
+    float mSeam = smoothstep(0.88, 1.0, abs(mB));      // 板節接縫沉暗
+    vec3 mChit = base * (0.74 + 0.44 * mBand);
+    mChit *= 1.0 - 0.42 * mSeam;
+    mChit *= 1.0 + 0.22 * pow(mBand, 3.0);             // 硬殼亮斑
+    base = mix(base, mChit, uChitin);
+    rim = mix(rim, rim * 1.25, uChitin * 0.6);         // 硬殼邊光更利
+  }
 
   vec3 col;
   if (uMode > 0.5) {
@@ -418,8 +448,10 @@ class Leviathan {
     this.buildHumanTorso();   // ← 全新人形躯幹（Ⅵ 隻「蛻皮」接班：乾淨拓撲、不帶蝠翼頂點）
     this.buildHairTents();    // ← 觸鬚頭髮：頭頂一圈圈觸手當「髮」（光頭蛋 → 觸手髮雕塑）
 
-    // ---- 進食累積：每吞一隻地行獸 +1 → 人形化程度（威可那式，0~6 封頂） ----
+    // ---- 進食累積：每吞一隻地行獸 +1（human55：人形化已鎖 0 → 只作 HUD 進食計數） ----
     this.meals = 0;
+    // ---- human55 六色特徵等級：吃對應顏色的地形獸 +1（red/blue/green/yellow/purple/cyan） ----
+    this.muts = [0, 0, 0, 0, 0, 0];
     // 階段式人形化各部件的生長量（每幀由 humanStage() 更新；render 也會讀）
     this.human = { M: 0, hT: 0, hHd: 0, hAr: 0, hLg: 0, hEy: 0, hFa: 0, hPost: 0, walkK: 0 };
     this.walkPhase = 0;       // 步行週期相位（Ⅵ 隻開始走路時累加）
@@ -521,6 +553,9 @@ class Leviathan {
   // ==========================================================================
   humanStage() {
     const M = Math.min(this.meals || 0, 6);
+    // ★ human55：人形化鎖 0（MUT_EVOLVE）→ 永遠回全 0，臉/手/腿/站姿/步行永不觸發。
+    //   meals 只留作 HUD 進食計數；身體特徵改由 this.muts 六色系統驅動。
+    if (MUT_EVOLVE) return { M, hT: 0, hHd: 0, hAr: 0, hLg: 0, hEy: 0, hFa: 0, hPost: 0, walkK: 0 };
     const grow = (u, first) => M < u ? 0
       : Math.min(1, first + (1 - first) * (M - u) / (6 - u));
     return {
@@ -559,6 +594,8 @@ class Leviathan {
     // ★「有效抽象度」：抽象扭轉/呼吸/漂移隨人形化淡出（(1−hT)）→
     //   變形中途身體不再持續亂扭、碎片/眼球雲各漂各的（hT=1 → 0，人形完全穩定）
     const absEff = absA * (1 - hT);
+    // human55 特徵係數（①軀幹翼展與②腹膜共用）：🔵蝠翼展開 lv → 翼展/扇拍增幅
+    const bk = Math.min(1, (this.muts[1] || 0) * 0.3);   // lv1=0.3、lv4 起滿 1.0
     // ---- 「蛻皮」交叉淡變：第 6 隻（hT 滿）時蝠翼殘體縮沒、新人形躯幹 (~1秒) 長出 ----
     //   目標是階梯（只在第 6 隻觸發），每幀平滑趨近 → 有一段蛻皮過程而不是瞬跳
     const swT = hT >= 0.999 ? 1 : 0;
@@ -589,7 +626,8 @@ class Leviathan {
         let nz = z + wave * spine * g;                                        // 垂直波
         // 蝠翼扇拍：|x| 大的翼梢拍得最明顯
         const wt = Math.pow(Math.min(1, Math.max(0, (Math.abs(x) - 0.9) / 1.7)), 1.2);
-        nz += Math.sin(t * 2.6) * wing * wt;
+        nz += Math.sin(t * 2.6) * wing * wt * (1 + 0.7 * bk);   // 🔵扇拍更有力
+        if (bk > 0) nx *= 1 + 0.26 * bk * wt;                   // 🔵翼展外擴（只推翼梢，體幹不動）
         // ===== Ⅰ 隻人形化：蝠翼身「站起來」→ 直立人形軀幹（臉朝 +Y、脊椎朝 +Z） =====
         if (hT > 0) {
           const y01 = Math.min(1, Math.max(0, (y + 4.0) / 6.3));   // 躯幹 y 實測 −4.0~2.3
@@ -684,6 +722,13 @@ class Leviathan {
                                 //   m2(hT.56) 保留 95%、hT≥0.59 永遠 100% ＝變形中途的長刀翼膜
                                 //   乘法才對：hT 0→1 時 1→0 線性收光（x/y 收、z 不動）
       }
+      // 🔵蝠翼展開（human55）：腹膜翼展同步外擴 —— 翼梢 |x| 大 → 擴得多（每幀從 base 重算，不累積）
+      if (bk > 0) {
+        for (let i = 0; i < pos.length; i += 3) {
+          const wtm = Math.pow(Math.min(1, Math.max(0, (Math.abs(pos[i]) - 0.9) / 1.7)), 1.2);
+          pos[i] *= 1 + 0.26 * bk * wtm;
+        }
+      }
       // ★腹膜每幀 Voronoi 呼吸都在動 → 無條件重算法線（absEff>0 時 ②b 會再算一次）
       this.computeNormalsFrom(this.belly, pos);
     }
@@ -733,7 +778,8 @@ class Leviathan {
     if (this.tentacles) {
       // Ⅱ 階段（第 2 隻解鎖）：觸手逐步收短收斂（讓之後的「人手」搶戲）
       const m = Math.min(this.meals || 0, 6);
-      const t2 = m <= 1 ? 0 : (m - 1) / 5;             // m1=0 / m2=0.2 / m6=1
+      // human55：人形化鎖 0 → meals 不再收短觸手（t2 恆 0，觸手維持滿擺）
+      const t2 = MUT_EVOLVE ? 0 : (m <= 1 ? 0 : (m - 1) / 5);   // m1=0 / m2=0.2 / m6=1
       const amp = tentAmp * 1.6 * (1 - 0.30 * t2);     //「觸手水流擺動」滑桿 → 世界單位晃幅
       // 人形化：人沒有觸手 → 軀幹站起來後整批「完全」收進身體裡
       // ★ 收乾淨係數加快（×1.5）：Ⅲ 隻（hT≈0.67）觸手就完全退場 →
@@ -815,11 +861,10 @@ class Leviathan {
       this.computeNormalsFrom(this.tentacles, pos);   // 變形後重算法線
     }
 
-    // ---------- ⑤b 異形背棘：根部貼著「變形後的背脊」，依進食數往外長 ----------
+    // ---------- ⑤b 異形背棘：根部貼著「變形後的背脊」，依🔴紅·尖刺特徵等級往外長 ----------
     if (this.spines && this.spineDefs && this.spineDefs.length) {
-      // Ⅲ 階段（第 3 隻解鎖）：背棘 →「短而圓鈍的脊椎骨節」，之後每隻越長越完整
-      const m = Math.min(this.meals || 0, 6);
-      const g = Math.min(1, Math.max(0, (m - 2) / 4));
+      // human55：背棘改吃「紅·尖刺」特徵（lv1 就冒尖、同色強化越長越暴；不再看 meals）
+      const g = Math.min(1.6, (this.muts[0] || 0) * 0.34);   // lv1≈0.34 / lv3 滿 1.0 / lv5=1.6 超滿
       const { pos } = this.spines;
       const tp = this.torso.pos;                        // 變形後的軀幹頂點
       const tn = this.torso.normals;
@@ -1231,7 +1276,9 @@ class Leviathan {
 
     // ---------- ⑤h 人形背觸手：平時伏貼垂墜背上；捕食時暴射→纏住→跟著拖回 ----------
     if (this.backTents && this.backTentDefs && this.backTentDefs.length) {
-      const swK = Math.max(0, Math.min(1, this._sw || 0));   // 蛻皮進度 → 觸手顯形/隱形
+      // human55：顯形改吃「紫·背觸手」特徵（lv1 半量、lv2 滿顯）；人形蛻皮 _sw 仍保留（雙閘取大）
+      const pk = Math.min(1, (this.muts[4] || 0) * 0.5);
+      const swK = Math.max(Math.max(0, Math.min(1, this._sw || 0)), pk);   // 進度→觸手顯形/隱形
       const F5 = this.poseFrame(t), R5 = F5.R, T5 = F5.T;   // 世界↔本體局部轉換
       const cl = (v) => Math.max(0, Math.min(1, v));
       const ssm = (v) => { v = cl(v); return v * v * (3 - 2 * v); };
@@ -1264,7 +1311,11 @@ class Leviathan {
                       (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
       };
       const { pos } = this.backTents;
-      for (const d of this.backTentDefs) {
+      // 紫·增生：低 lv 只長靠肩的前幾排（定義序 row0→4 ×左右），lv 越高排數越多
+      const shown = Math.min(this.backTentDefs.length, 2 + (this.muts[4] || 0) * 2);  // lv1=4 / lv2=6 / lv3=8 / lv4+=10
+      for (let ti = 0; ti < this.backTentDefs.length; ti++) {
+        const d = this.backTentDefs[ti];
+        const vis = ti < shown ? 1 : 0;
         const P = d.path, sd = d.side, L = d.len, r0p = d.root[0], r1p = d.root[1], r2p = d.root[2];
         // --- 獵物模式的 7 個途經點：背根 → 穿出背表面 → 繞過體側 → 獵物（不穿身體） ---
         let K = null;
@@ -1313,7 +1364,7 @@ class Leviathan {
           ax /= al; ay /= al; az /= al;
           const bx2 = ty * az - tz * ay, by2 = tz * ax - tx * az, bz2 = tx * ay - ty * ax;
           const f = i / d.segs;
-          const r = (d.r0 + (d.r1 - d.r0) * f) * swK;    // 根粗梢細；swK=0（未人形）→ 半徑0隱形
+          const r = (d.r0 + (d.r1 - d.r0) * f) * swK * vis;    // 根粗梢細；swK=0 或超出 lv 排數 → 半徑0隱形
           const cx = P[i * 3], cy = P[i * 3 + 1], cz = P[i * 3 + 2];
           for (let k = 0; k < n; k++) {
             const a = (k / n) * Math.PI * 2;
@@ -1403,7 +1454,8 @@ class Leviathan {
         // 人形化：抽象碎片是「異形感/漂浮異物」來源 → 尺寸 sk 與中心距離 cc 同步收：
         //   舊版只縮尺寸、中心照漂（離體 1.3 單位照繞）→ 變形期一顆顆浮在空中；
         //   中心 ×cc 向原點收 → 殼片一路「被吸回體內」而不是飄在旁邊
-        const sk = (1 - 0.35 * (m <= 2 ? 0 : (m - 2) / 4)) * (1 - hT);
+        // human55：人形化鎖 0 → 碎片不再被 meals 收縮（sk 恆 1×(1−hT)，維持滿尺寸漂浮）
+        const sk = (MUT_EVOLVE ? 1 : 1 - 0.35 * (m <= 2 ? 0 : (m - 2) / 4)) * (1 - hT);
         const cc = 1 - hT;                      // ★ 中心距離收攏（1=原軌道 → 0=體內原點）
         for (const s of this.shardDefs) {
           const cx = (s.ox + Math.sin(t * s.w + s.ph) * 1.3) * cc;
@@ -2973,7 +3025,9 @@ class Leviathan {
     // 追擊加速；貼近獵物時減速配速（不然大迴轉會一直掃圈咬不到）
     const vHunt = this.hunt.active
       ? 2.6 * Math.max(0.5, Math.min(1, hd / 6)) : 1;
-    const v = 1.3 * params.speed * vHunt;
+    // 🟡疾走狂暴（human55）：地行速度倍率（gSpeed 平滑後跟著變大 → 步幅/步頻同步拉高）
+    const v = 1.3 * params.speed * vHunt
+      * (1 + Math.min(0.8, (this.muts[3] || 0) * 0.18));   // lv1×1.18 … lv5×1.8
     P.x += -Math.sin(P.heading) * v * dt;
     P.y += Math.cos(P.heading) * v * dt;
     if (R > 34) { P.x *= 34 / R; P.y *= 34 / R; }       // 保險硬邊界
@@ -3660,8 +3714,12 @@ class Leviathan {
     const pal = ENV_PALETTE[this.env] || ENV_PALETTE.sea;
     const m = Math.min(this.meals || 0, 6);              // 已進食數（0~6 隻）
     // 階段式演化：吃第 1 隻皮膚就明顯蒼白（30% 起步）、之後每隻 +12%
-    const alien = m > 0 ? 0.30 + 0.70 * (m / 6) : 0;
-    const eyePale = m >= 2 ? 1 : 0;   // Ⅱ 階段（第 2 隻）：複眼定型為蒼白死眼
+    // ★ human55：人形化鎖 0 → 蒼白人膚（uAlien）與蒼白死眼（eyePale）恆 0，原始蝠翼膚色永遠在
+    const alien = MUT_EVOLVE ? 0 : (m > 0 ? 0.30 + 0.70 * (m / 6) : 0);
+    const eyePale = MUT_EVOLVE ? 0 : (m >= 2 ? 1 : 0);   // Ⅱ 階段（第 2 隻）：複眼定型為蒼白死眼
+    // human55 特徵係數（render 內共用）：🟢甲殼硬化（uChitin）與 🔷獵殺感應（眼/標記/獸 rim）
+    const chitK = Math.min(1, (this.muts[2] || 0) * 0.3);   // lv1=0.3 / lv4 起滿 1.0
+    const sense = Math.min(1, (this.muts[5] || 0) * 0.3);
 
     // ====== 先把身體部件「局部 → 世界」（姿態矩陣在 JS 端算，GL 不做變換） ======
     const F = this.poseFrame(t);
@@ -3711,6 +3769,7 @@ class Leviathan {
       this.shader.setUniform("uAO", 0.68);          // 環境 AO 加深（0.60→0.68）→ 石縫/側面更立體、更接地
       this.shader.setUniform("uMottle", 1.0);       // 環境：地表大尺度色斑（更寫實）
       this.shader.setUniform("uAlien", 0.0);        // 環境不異形化
+      this.shader.setUniform("uChitin", 0.0);       // 環境不吃甲殼硬化（uniform 會跨群組殘留 → 每群組都歸零）
       // ---- 景深霧：環境 4.2 單位就起霧、密度 0.05 → 遠景分層融進地平霾 ----
       this.shader.setUniform("uFogStart", 4.2);
       this.shader.setUniform("uFogDens", 0.050);
@@ -3721,7 +3780,8 @@ class Leviathan {
       this.shader.setUniform("uTexYaw", 0);
       this.drawParts(p, this.worldVis);             // 只畫目前環境的物件
       this.shader.setUniform("uMottle", 0.0);       // 生物：不加地表色斑
-      this.shader.setUniform("uAlien", alien);      // 生物：異形化程度（進食累積）
+      this.shader.setUniform("uAlien", alien);      // 生物：異形化程度（human55 恆 0）
+      this.shader.setUniform("uChitin", chitK);     // 🟢甲殼硬化只掛身體群組（env/walker 已歸零）
       this.shader.setUniform("uFogStart", 9.0);     // 生物：9 單位內不進霧（主體清楚）
       this.shader.setUniform("uFogDens", 0.035);
       this._gFogStart = 9.0; this._gFogDens = 0.035;
@@ -3742,7 +3802,8 @@ class Leviathan {
       if (ws.length) {
         // 地行獸：半螢光（比較像環境生物，不搶主角的戲）+ 甲殼材質
         this.shader.setUniform("uAlien", 0.0);      // 獵物不會異形化（只有利維坦會）
-        this.shader.setUniform("uRim", 0.45);       // 0.6→0.45：青光整圈包住＝鋁箔感，壓低讓甲殼材質出頭
+        this.shader.setUniform("uChitin", 0.0);     // 獵物不吃利維坦的甲殼硬化（歸零防殘留）
+        this.shader.setUniform("uRim", 0.45 + 0.12 * Math.min(1, sense));   // 🔷獵殺感應：獸殼青邊增亮（0.45→0.57；0.6 曾有鋁箔感只小抬）
         this.shader.setUniform("uBump", 0.8);
         this.shader.setUniform("uSpec", 0.35);      // 甲殼：比皮膚澀一點
         this.shader.setUniform("uShine", 16.0);
@@ -3765,10 +3826,10 @@ class Leviathan {
     shaderOff(p);
     const eyes = this.eyes;
     const pulse = 0.7 + 0.3 * Math.sin(t * 3.0);
-    const g = Math.min(255, 120 + 135 * pulse * bio);
+    const g = Math.min(255, 120 + 135 * pulse * bio + 130 * sense * pulse);   // 🔷獵殺感應：複眼更亮
     p.noStroke();
     // Ⅱ 階段（第 2 隻）：從「電光青」定型成「威可那式蒼白死眼」（骨白、不再脈動）
-    p.fill((60 * pulse * bio + 30) * (1 - eyePale) + 238 * eyePale,
+    p.fill((60 * pulse * bio + 30 + 70 * sense * pulse) * (1 - eyePale) + 238 * eyePale,
            g * (1 - eyePale) + 226 * eyePale,
            255 * (1 - eyePale) + 214 * eyePale);
     p.beginShape(p.TRIANGLES);
@@ -3781,7 +3842,7 @@ class Leviathan {
     // 光暈第二層：眼球輪廓細線（線寬 = 相機距離 × 係數 → 約 3px，隨縮放穩定）
     if (mode !== "skin") {
       p.noFill();
-      p.stroke(120, 255, 255, 70);
+      p.stroke(120, 255, 255, 70 + 110 * sense);
       p.strokeWeight(this.camDist * 0.004);
       p.beginShape(p.LINES);
       for (let i = 0; i < ef.length; i += 3) {
@@ -3796,6 +3857,31 @@ class Leviathan {
     if (mode !== "wire") this.drawParts(p, [this.faceHoles, this.gills, this.claws].filter(q => q));
 
     for (const w of ws) if (!w.eaten) w.drawEyes(p, t);   // 地行獸的琥珀色雙眼（脈動微光）
+
+    // 🔷獵殺感應（human55）：每隻獵物腳下浮現脈動青色索敵標記（雙圈軟光＝鎖定感）
+    //   ★ 用 ADD 加色疊光：alpha 疊色在紅土上只會「變淡不顯青」（34alpha 混出來≈淡紅），
+    //     加色才讀得出「青環」；畫完立刻回 BLEND（霧/光柱/雪都吃 BLEND）
+    if (sense > 0 && mode !== "wire") {
+      p.blendMode(p.ADD);
+      for (const w of ws) {
+        if (w.eaten || w.swallow) continue;
+        const fz = this.floorZ(w.x, w.y) + 0.10;   // +0.10：地形格線插值可能高於解析 floorZ，微抬防沉進海床
+        const pr = 1.5 + 0.35 * sense + 0.16 * Math.sin(t * 4.0 + w.x);
+        const ring = (rr, aa) => {
+          p.fill(70, 250, 240, aa);
+          p.beginShape(p.TRIANGLE_FAN);
+          p.vertex(w.x, w.y, fz);
+          for (let k = 0; k <= 28; k++) {
+            const ang = (k / 28) * Math.PI * 2;
+            p.vertex(w.x + Math.cos(ang) * rr, w.y + Math.sin(ang) * rr, fz);
+          }
+          p.endShape();
+        };
+        ring(pr, 46 * sense);             // 外圈：淡索敵盤（加色後在紅土上仍讀得出青）
+        ring(pr * 0.58, 96 * sense);      // 內圈：亮鎖定核
+      }
+      p.blendMode(p.BLEND);
+    }
     if (this.burst && this.burst.length) this.drawBurst(p);   // 捕食爆點餘燼
 
     // ====== 貼地霧團（畫在實體之後 → 透明混合疊在遠景上） ======
