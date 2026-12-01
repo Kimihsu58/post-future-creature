@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human57";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human58";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -315,7 +315,7 @@ void main() {
     float fillBack = max(dot(N, Lback), 0.0);
     col = base * (uAmb + uTopColor * (0.58 * diff + 0.20 * diffSoft) + vec3(0.40) * fill)
         + vec3(0.035, 0.060, 0.110) * fillBack * 0.45   // ★冷青紫暗面（立體層次）
-        + warm * sss * 0.12
+        + warm * sss * 0.16
         + rim * fres * (0.32 + 0.55 * uBio) * uRim;
 
     // ---- 假 AO：朝下的面偏暗（腋下/貼地處自然變深 →「落地感」）----
@@ -327,6 +327,11 @@ void main() {
              + pow(max(dot(N, H2), 0.0), uShine * 0.55) * 0.42;
     float sheen = pow(max(dot(N, H1), 0.0), max(2.0, uShine * 0.16)) * 0.05;  // 寬柔澤（第二瓣，收斂防洗白）
     col += uTopColor * (sp + sheen) * uSpec;
+    // ---- ★human58 玻璃質感：菲涅爾環境反射 + 清漆鏡面點（使用者要「玻璃狀」）----
+    //   ① 掠射角映出天空/霧色（像玻璃邊緣反光），② 超緊白色鏡面點（晶晶亮點）
+    vec3 skyRefl = uFogColor * 0.75 + uTopColor * 0.25;
+    col += skyRefl * pow(fres, 1.6) * 0.30;
+    col += vec3(0.85, 0.95, 1.00) * pow(max(dot(N, H1), 0.0), uShine * 3.5) * 0.45 * uSpec;
   }
 
   // ---- 乾裂地縫的餘燼微光（只開逆世界地面 uCrack=1）：細縫透紅熱、緩慢呼吸 ----
@@ -4030,8 +4035,8 @@ class Leviathan {
       this.shader.setUniform("uRim", 0.22);         // 環境：螢光邊壓低
       this.shader.setUniform("uFFlip", this.fbMode ? 1.0 : 0.0);   // framebuffer 繞序修正
       this.shader.setUniform("uBump", 1.0);         // 岩石/沙地：顆粒最重
-      this.shader.setUniform("uSpec", 0.10);        // 乾燥表面：高光很弱
-      this.shader.setUniform("uShine", 10.0);
+      this.shader.setUniform("uSpec", 0.16);        // ★human58 玻璃：乾燥表面也帶一點濕玻璃反光（0.10→0.16）
+      this.shader.setUniform("uShine", 20.0);       // ★human58 玻璃：高光收緊一點（10→20）
       this.shader.setUniform("uAO", 0.68);          // 環境 AO 加深（0.60→0.68）→ 石縫/側面更立體、更接地
       this.shader.setUniform("uMottle", 1.0);       // 環境：地表大尺度色斑（更寫實）
       this.shader.setUniform("uAlien", 0.0);        // 環境不異形化
@@ -4056,9 +4061,9 @@ class Leviathan {
       this.shader.setUniform("uCrack", 0.0);        // 生物不長裂縫光
       this._gCrack = null;                          // null = drawParts 不覆寫（維持 0）
       this.shader.setUniform("uRim", 1.0);          // 生物：完整螢光
-      this.shader.setUniform("uBump", 0.55);        // 生物皮膚：微皺褶（不要太重，避免搶掉輪廓）
-      this.shader.setUniform("uSpec", 0.55);        // 濕潤表皮 → 明顯反光斑
-      this.shader.setUniform("uShine", 28.0);       // 又小又亮（像沾了水）
+      this.shader.setUniform("uBump", 0.32);        // ★human58 玻璃：表面更平滑（0.55→0.32）→ 反光成「整片玻璃」而非碎鑽粉塵
+      this.shader.setUniform("uSpec", 0.95);        // ★human58 玻璃：強鏡面反光（0.55→0.95）
+      this.shader.setUniform("uShine", 60.0);       // ★human58 玻璃：又小又亮的水晶亮點（28→60）
       this.shader.setUniform("uAO", 0.4);
       this.shader.setUniform("uTexOrg", [this.pose.x, this.pose.y, this.pose.z]);  // 皮膚紋理掛在身體框架
       this.shader.setUniform("uTexYaw", this.pose.heading);                        // → 移動/轉向時不游泳
@@ -4073,10 +4078,16 @@ class Leviathan {
         this.shader.setUniform("uChitin", 0.0);     // 獵物不吃利維坦的甲殼硬化（歸零防殘留）
         this.shader.setUniform("uWing", 0.0);       // ★獵物不吃翼面熾藍
         this.shader.setUniform("uFury", 0.0);       // ★獵物不吃狂暴邊光
+        // ★★human58 修 bug：drawParts 會用「per-part 快取」覆寫 uChitin/uWing/uFury
+        //   （見 drawParts：uChitin = part.noChit ? 0 : (this._gChit || 0)）。
+        //   舊版這裡只歸零了 uniform，_gChit/_gWing/_gFury 還是利維坦的係數
+        //   → 吃了綠色地形獸後「其他地形獸全部跟著發綠光」＝玩家看到的「其他隻也換色」。
+        //   三個快取一起歸零 → 獵物永遠維持自己的色板原色。
+        this._gChit = 0; this._gWing = 0; this._gFury = 0;
         this.shader.setUniform("uRim", 0.45 + 0.12 * Math.min(1, sense));   // 🔷獵殺感應：獸殼青邊增亮（0.45→0.57；0.6 曾有鋁箔感只小抬）
         this.shader.setUniform("uBump", 0.8);
-        this.shader.setUniform("uSpec", 0.35);      // 甲殼：比皮膚澀一點
-        this.shader.setUniform("uShine", 16.0);
+        this.shader.setUniform("uSpec", 0.60);      // ★human58 玻璃：甲殼更亮（0.35→0.60）→ 上釉的甲蟲感
+        this.shader.setUniform("uShine", 40.0);     // ★human58 玻璃：高光收緊（16→40）
         this.shader.setUniform("uAO", 0.55);        // 低伏生物 → 貼地遮蔽更重
         for (const w of ws) if (!w.eaten) {
           this.shader.setUniform("uTexOrg", [w.x, w.y, w.z]);   // 甲殼紋理掛在地行獸框架

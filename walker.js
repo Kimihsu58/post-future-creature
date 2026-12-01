@@ -379,7 +379,21 @@ class GroundWalker {
       this.respawnT -= dt;
       if (this.respawnT <= 0) {
         this.eaten = false;
-        this.hue = (this.hue + 1) % GroundWalker.PALETTES.length;  // 換色重生 → 集得齊六色
+        // ★human58：重生換色改「取下一個其他同伴沒在用的顏色」——
+        //   ① 其他地行獸全程維持原色（絕不跟著換；eatenBy/recolor 只動自己）
+        //   ② 重生這隻也不會撞到別人的顏色 → 畫面上永遠是幾種不同色，
+        //      玩家一眼就知道「只有被吃的那隻換色、其他隻原封不動」
+        const used = new Set();
+        for (const o of (this.levi.walkers || [])) {
+          if (o !== this && !o.eaten) used.add(o.hue);
+        }
+        const N = GroundWalker.PALETTES.length;
+        let nh = (this.hue + 1) % N;
+        for (let k = 1; k <= N; k++) {
+          const cand = (this.hue + k) % N;
+          if (!used.has(cand)) { nh = cand; break; }
+        }
+        this.hue = nh;
         this.recolor();
         this.resetPose();
       }
