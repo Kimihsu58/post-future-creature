@@ -13,6 +13,8 @@ const params = {
   tent: 26,      // 觸手水流擺動 px
   bio: 1.0,      // 螢光亮度
   abs: 75,       // 抽象形變（0=原始蝠翼造型 → 100=完全不定形）
+                 // ★human57：浮動八面體碎片在特徵模式下＝畫面白色硬方塊雜訊 → 碎片永久退場
+                 //   （leviathan.js ⑦ MUT_EVOLVE 分支），但身體抽象形變保留 → 皺面/法線層次留著
 };
 let shadeMode = "skin";        // skin / wire / glow
 let camMode = "orbit";         // orbit / follow / head
@@ -499,11 +501,11 @@ function draw() {
     postShader.setUniform("uTime", millis() / 1000);
     // 各效果強度（想調氣氛直接改這裡；0 = 該效果關閉）
     postShader.setUniform("uBloom", 0.95);        // 泛光：亮部暈開（裂縫餘燼/光柱更出彩）
-    postShader.setUniform("uCA", 1.0);            // 色散：邊緣 R/B 分離
+    postShader.setUniform("uCA", 0.70);           // ★human57 淨化：色散 1.0→0.70（邊緣 R/B 分離更含蓄，雜色感↓）
     postShader.setUniform("uVig", 1.0);           // 暗角：四角壓暗
-    postShader.setUniform("uGrain", 0.8);         // 顆粒：膠片雜訊
-    postShader.setUniform("uSharp", 0.6);         // 銳化：補償縮放柔化
-    postShader.setUniform("uContrast", 0.8);      // 對比：filmic S 曲線（拉強 → 整體更立體）
+    postShader.setUniform("uGrain", 0.50);        // ★human57 淨化：顆粒 0.8→0.50（膠片感保留但不髒）
+    postShader.setUniform("uSharp", 0.45);        // ★human57 淨化：銳化 0.6→0.45（減少邊緣白邊暈）
+    postShader.setUniform("uContrast", 0.85);     // 對比：filmic S 曲線（拉強 → 整體更立體）
     postShader.setUniform("uGrade", 1.0);         // 分級：暗部冷青藍、亮部暖（冷暖層次）
     postShader.setUniform("uFlipY", flipY);       // framebuffer Y 軸方向（實測校正）
     if (!fxOn) {   // ?fx=0 → 純取樣（除錯：確認 framebuffer 內容本身對不對）

@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human56";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human57";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -146,7 +146,7 @@ void main() {
 
   // ---- 微觀凹凸：材質高度場的梯度擾動法線 → 表面有顆粒/溝紋/皺褶，不再像光滑塑膠 ----
   //     離太遠會閃爍 → 依距離淡出
-  float bumpFade = clamp(1.0 - length(uCamEye - vP) * 0.024, 0.0, 1.0);
+  float bumpFade = clamp(1.0 - length(uCamEye - vP) * 0.032, 0.0, 1.0);   // ★human57：0.024→0.032（中距離少一點高頻閃爍）
   if (uMode < 0.5 && uBump > 0.0 && bumpFade > 0.01) {
     vec3 T = normalize(cross(N, abs(N.z) < 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)));
     vec3 B = cross(N, T);
@@ -308,18 +308,25 @@ void main() {
   } else {
     // 有機皮層：環境光 + 頂光（顏色依環境：深海=白、逆世界=風暴暗紅）
     //（螢光邊係數調柔：薄翼面在斜角會出現大片掠射區，太強會整片洗白）
-    col = base * (uAmb + uTopColor * (0.82 * diff) + vec3(0.50) * fill)
+    // ★human57 畫質升級：wrap 半蘭伯特（柔和終結線→皮膚肉感）＋冷色背向補光（暗面不死黑、色彩分離）
+    float wrap = 0.5 + 0.5 * dot(N, Ltop);              // 環繞漫射 0..1
+    float diffSoft = pow(wrap, 1.7);                    // 軟終結線（沒有 CG 硬邊）
+    vec3 Lback = normalize(vec3(-0.55, -0.62, 0.32));   // 與頂光反向的冷補光
+    float fillBack = max(dot(N, Lback), 0.0);
+    col = base * (uAmb + uTopColor * (0.58 * diff + 0.20 * diffSoft) + vec3(0.40) * fill)
+        + vec3(0.035, 0.060, 0.110) * fillBack * 0.45   // ★冷青紫暗面（立體層次）
         + warm * sss * 0.12
         + rim * fres * (0.32 + 0.55 * uBio) * uRim;
 
     // ---- 假 AO：朝下的面偏暗（腋下/貼地處自然變深 →「落地感」）----
     col *= mix(1.0, 0.55 + 0.45 * (0.5 + 0.5 * N.z), uAO);
-    // ---- Blinn-Phong 高光：頂光 + 補光各一盞 → 濕潤有機表皮的反光 ----
+    // ---- Blinn-Phong 高光：雙瓣（緊緻濕點＋寬柔光澤）→ 濕潤有機表皮 ----
     vec3 H1 = normalize(Ltop + V);
     vec3 H2 = normalize(Lcam + V);
-    float sp = pow(max(dot(N, H1), 0.0), uShine) * 0.8
-             + pow(max(dot(N, H2), 0.0), uShine * 0.6) * 0.5;
-    col += uTopColor * sp * uSpec;
+    float sp = pow(max(dot(N, H1), 0.0), uShine) * 0.80
+             + pow(max(dot(N, H2), 0.0), uShine * 0.55) * 0.42;
+    float sheen = pow(max(dot(N, H1), 0.0), max(2.0, uShine * 0.16)) * 0.05;  // 寬柔澤（第二瓣，收斂防洗白）
+    col += uTopColor * (sp + sheen) * uSpec;
   }
 
   // ---- 乾裂地縫的餘燼微光（只開逆世界地面 uCrack=1）：細縫透紅熱、緩慢呼吸 ----
@@ -1480,7 +1487,9 @@ class Leviathan {
       // 抽象度 < 5% 或人形化收束（absEff=(1−hT) 淡出）→ 整批碎片「收到原點」不畫
       //（舊版是整個 if 跳過、不改寫 pos → 碎片永遠凍在建造時的位置 →
       //  胯下那顆暗紅菱形＝凍結的八面體碎片，改軀幹/髖都除不掉就是這個原因）
-      if (!(absEff > 0.05)) {
+      // ★human57 畫質：特徵模式（MUT_EVOLVE）下碎片永久退場 —— 漂浮八面體在正式畫面裡
+      //   就是「白色硬方塊雜訊」最刺眼的一項；身體的抽象形變（absEff）照常保留。
+      if (MUT_EVOLVE || !(absEff > 0.05)) {
         for (let i = 0; i < pos.length; i++) pos[i] = 0;
       } else {
         // Ⅲ 階段（第 3 隻解鎖）：鰓片碎片縮小 → 輪廓更接近人
@@ -3455,8 +3464,16 @@ class Leviathan {
         const k = Math.min(1, -e * 2.5);
         c = [0, 1, 2].map(i => hor[i] + (fog[i] - hor[i]) * k);
       }
+      // ★human57 大氣升級：地平線散射亮帶（e≈0 一圈）＋方位性餘暉輝光（遠方光源感）
+      const warmSky = this.env === "up";
+      const band = Math.exp(-e * e * 300.0) * 24;                     // 地平線細亮帶
+      let dAz = az - (warmSky ? 2.35 : 0.9);
+      dAz = Math.abs(Math.atan2(Math.sin(dAz), Math.cos(dAz)));       // 收進 ±π 的方位角差
+      const glow = Math.exp(-dAz * dAz * 2.6) *
+                   Math.exp(-(e - 0.02) * (e - 0.02) * 30.0) * 72;    // 餘暉輝光（低空）
+      const gcol = warmSky ? [1.0, 0.36, 0.22] : [0.34, 0.64, 0.92];
       const boost = 0.45 + 0.55 * (1 - Math.abs(e));  // 閃電時地平線一帶更亮
-      const out = [0, 1, 2].map(i => cl((c[i] + flAdd[i] * fl * boost) * dim));
+      const out = [0, 1, 2].map(i => cl((c[i] + gcol[i] * (band + glow) + flAdd[i] * fl * boost) * dim));
       // 深海水面微光：地平線一帶緩慢明暗波動（往上看水面光斑漂移 → 水平線不再是死平線）
       if (this.env === "sea" && t && e > -0.02 && e < 0.26) {
         const k2 = 1 - e / 0.26;
