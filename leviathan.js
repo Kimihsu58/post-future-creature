@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human58";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human59";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -120,7 +120,8 @@ float matH(vec3 p) {
   }
   if (uMat > 4.5) return fbm3(p * 7.5) * 0.55 + vn(p * 19.0) * 0.45;   // 皮膚：細皺 + 毛孔顆粒
   if (uMat > 3.5) return fbm3(p * 3.6);                                // 藤蔓：皺皮斑塊
-  if (uMat > 2.5) return fbm3(p * 3.0) * 0.65 + vn(p * 12.0) * 0.35;   // 泥土：團粒 + 細砂
+  if (uMat > 2.5) return fbm3(p * 3.0) * 0.54 + vn(p * 12.0) * 0.24
+                      + ridge3(vec3(p.x * 2.4, p.y * 0.55, p.z * 2.4) + 31.0) * 0.22;   // 泥土：團粒 + 細砂 + 風蝕砂紋
   if (uMat > 1.5) {                                                    // 樹皮：縱向溝紋（xy 高頻、z 低頻 → 條紋沿樹幹直走）
     vec3 q = vec3(p.x * 5.2, p.y * 5.2, p.z * 1.15);
     return vn(q) * 0.72 + vn(q * 2.6 + 5.0) * 0.28;
@@ -218,13 +219,25 @@ void main() {
       base *= 1.0 - 0.55 * crackT;                       // 深裂（枯木開裂）
       base = mix(base, base * vec3(1.16, 1.07, 0.90), smoothstep(0.62, 0.88, grooves) * 0.55); // 稜線風化
     } else if (uMat < 3.5) {
-      // ===== 泥土：團粒 + 細砂 + 嵌入的小礫石 =====
+      // ===== 泥土：團粒 + 細砂 + 嵌入的小礫石 + 風蝕砂紋 + 乾濕暗斑 =====
       float clump = fbm3(tp * 2.2 + 13.0);
       float sand = vn(tp * 17.0 + 3.0);
       float grit = vn(tp * 9.0 + 77.0);
       base *= 0.66 + 0.64 * clump;                       // 大小團粒（對比加大）
+      // ★human59 寫實：風蝕砂紋 —— 沿單一風向拉長的脊線（近看才開，遠景避免閃爍）
+      float wind = ridge3(vec3(tp.x * 3.4, tp.y * 0.85, tp.z * 3.4) + 121.0);
+      base *= 0.86 + 0.28 * wind * close;
       base *= 0.88 + 0.26 * sand * close;                // 細砂粒（近看）
       base = mix(base, base * 1.40 + vec3(0.02), step(0.905, grit) * close * 0.8);  // 礫石微亮
+      // ★human59 寫實：細碎黑礫（近看地面有「雜質」而不是單色塗料）
+      float darkGrit = vn(tp * 23.0 + 155.0);
+      base *= 1.0 - 0.35 * step(darkGrit, 0.055) * close;
+      // ★human59 寫實：大片乾濕/鹽斑（濕處偏冷暗 → 地表不再一片均勻紅）
+      float damp = fbm3(tp * 0.62 + 201.0);
+      base = mix(base, base * vec3(0.68, 0.73, 0.82), smoothstep(0.60, 0.86, damp) * 0.45);
+      // ★human59 寫實：凹陷（風蝕谷線）壓暗 → 地面有真的「溝壑凹感」
+      float cav = ridge3(tp * 1.9 + 301.0);
+      base *= 0.82 + 0.18 * smoothstep(0.20, 0.70, cav);
     } else if (uMat < 4.5) {
       // ===== 藤蔓皮：深色斑塊（腐斑/苔斑）+ 細孔 =====
       float blotch = fbm3(tp * 2.8 + 27.0);
@@ -317,6 +330,18 @@ void main() {
         + vec3(0.035, 0.060, 0.110) * fillBack * 0.45   // ★冷青紫暗面（立體層次）
         + warm * sss * 0.16
         + rim * fres * (0.32 + 0.55 * uBio) * uRim;
+
+    // ---- ★human59 寫實光照：低角度暖陽（方位對應地平線餘暉）----
+    //   地表/岩面出現「側向長光」，背光面落冷影 → 環境有真實的黃昏方向感；
+    //   逆世界＝暖陽、深海＝冷光（依 uTopColor 自動分離，深海不被染成紫紅）；
+    //   生物只吃 35%（uMottle=0）→ 暖光不干擾六色特徵辨識
+    vec3 Lsun = normalize(vec3(0.78, -0.42, 0.26));     // 低空、從側後方打來（z 略高於地平）
+    float sunD = max(dot(N, Lsun), 0.0);
+    float sunW = 0.35 + 0.65 * uMottle;
+    float warmK = clamp((uTopColor.r - uTopColor.b) * 1.5, 0.0, 1.0);
+    vec3 sunC = mix(vec3(0.55, 0.72, 0.95), vec3(1.00, 0.55, 0.30), warmK);
+    col += sunC * sunD * 0.17 * sunW * (0.35 + 0.65 * warmK);          // 低角度主光
+    col += vec3(1.00, 0.42, 0.20) * pow(sunD, 5.0) * 0.10 * sunW * warmK;  // 掠射暖邊（餘暉貼著平面）
 
     // ---- 假 AO：朝下的面偏暗（腋下/貼地處自然變深 →「落地感」）----
     col *= mix(1.0, 0.55 + 0.45 * (0.5 + 0.5 * N.z), uAO);
@@ -1357,12 +1382,12 @@ class Leviathan {
       };
       const { pos } = this.backTents;
       // 紫·增生：低 lv 只長靠肩的前幾排（定義序 row0→6 ×左右），lv 越高排數越多
-      // ★human56：排數 2+lv*3（lv4=14 滿排；human55 是 2+lv*2 滿10）
-      const shown = Math.min(this.backTentDefs.length, 2 + (this.muts[4] || 0) * 3);
+      // ★human59：3+lv*3（lv1=6 條就很有存在感；lv4=14 滿排）
+      const shown = Math.min(this.backTentDefs.length, 3 + (this.muts[4] || 0) * 3);
       for (let ti = 0; ti < this.backTentDefs.length; ti++) {
         const d = this.backTentDefs[ti];
         const vis = ti < shown ? 1 : 0;
-        const P = d.path, sd = d.side, L = d.len * (1 + 0.9 * pk), r0p = d.root[0], r1p = d.root[1], r2p = d.root[2];   // ★觸手暴長（human56）
+        const P = d.path, sd = d.side, L = d.len * (1 + 1.25 * pk), r0p = d.root[0], r1p = d.root[1], r2p = d.root[2];   // ★觸手暴長（human56；human59 再 ×1.25）
         // --- 獵物模式的 7 個途經點：背根 → 穿出背表面 → 繞過體側 → 獵物（不穿身體） ---
         let K = null;
         if (tgt) {
@@ -1383,12 +1408,15 @@ class Leviathan {
         // --- 1) 路徑中心：二次貝茲 idle（垂墜）↔ aim（伸向獵物＋纏繞軌道） ---
         for (let i = 0; i <= d.segs; i++) {
           const f = i / d.segs;
-          // idle：快速穿出背表面（胸部厚達 0.34）→ 沿背垂到腰下；梢部略外張
-          const sway = Math.sin(t * 1.3 + d.ph) * 0.02 * f;
-          const em = ssm(cl(f / 0.38));                  // 0→1：前 38% 就離開背
-          let x = r0p + sd * 0.20 * f * f + sway;
-          let y = r1p - 0.36 * em - 0.06 * f;            // 穿出背 → 垂墜在背後
-          let z = r2p - L * f - 0.14 * f * f;
+          // idle：★human59 浮誇化 —— 原本「貼著背往後垂」幾乎整條被身體遮住，
+          //   改成：穿出背脊 → 往側後方「拱起張開」的扇形（像蜘蛛腳／羽冠），
+          //   lv 越高拱得越開、伸得越遠；中距離從背側/前側都一眼看得到紫觸手
+          const sway = Math.sin(t * 1.3 + d.ph) * (0.03 + 0.03 * pk) * f;
+          const em = ssm(cl(f / 0.34));                  // 0→1：前 34% 就離開背
+          const arch = Math.sin(cl(f) * Math.PI);        // 中段最高（離背最遠＝拱起）
+          let x = r0p + sd * (0.16 + (0.60 + 0.55 * pk) * f) * em + sway;     // 往側邊張開（超出肩寬）
+          let y = r1p - (0.38 + (0.34 + 0.30 * pk) * arch) * em - 0.10 * f;   // 背外拱起（不貼背）
+          let z = r2p - L * (0.50 + 0.14 * pk) * f - 0.06 * f * f;            // 往後掠縮短（避免被身體吃掉）
           if (K) {
             // 沿「背 → 繞側 → 獵物」的平滑路線取樣（0.25 一段共 4 段）
             const s4 = Math.min(3, Math.floor(f * 4));
@@ -1410,7 +1438,7 @@ class Leviathan {
           ax /= al; ay /= al; az /= al;
           const bx2 = ty * az - tz * ay, by2 = tz * ax - tx * az, bz2 = tx * ay - ty * ax;
           const f = i / d.segs;
-          const r = (d.r0 + (d.r1 - d.r0) * f) * (1 + 0.7 * pk) * swK * vis;    // 根粗梢細；★pk 加粗（human56）；swK=0 或超出 lv 排數 → 半徑0隱形
+          const r = (d.r0 + (d.r1 - d.r0) * f) * (1 + 1.1 * pk) * swK * vis;    // 根粗梢細；★human59 加粗（0.7→1.1）；swK=0 或超出 lv 排數 → 半徑0隱形
           const cx = P[i * 3], cy = P[i * 3 + 1], cz = P[i * 3 + 2];
           for (let k = 0; k < n; k++) {
             const a = (k / n) * Math.PI * 2;
@@ -2128,8 +2156,8 @@ class Leviathan {
     for (let row = 0; row < 7; row++) {
       for (const s of [1, -1]) {
         const z = 1.38 - row * 0.200 + rnd() * 0.05;      // 7 排鋪滿同一段背（肩→腰）
-        const len = 0.52 + row * 0.09 + rnd() * 0.10;     // 越往下越長（垂墜感）
-        const r0 = 0.090 + rnd() * 0.012;              // 根部加粗 → 一眼看出「背長滿觸手」
+        const len = 0.58 + row * 0.10 + rnd() * 0.12;     // 越往下越長（垂墜感）
+        const r0 = 0.108 + rnd() * 0.016;              // 根部加粗 → 一眼看出「背長滿觸手」
         const d = {
           root: [s * (0.10 + rnd() * 0.03), -0.08, z],
           len, r0, r1: 0.012, side: s, ph: rnd() * 6.28,
@@ -3012,9 +3040,11 @@ class Leviathan {
       p.endShape(p.CLOSE);
     };
     // 兩層暈：外圈大而淡（暈開的光暈）＋內核小而提亮白熱（光點的「心」）
-    const glow = (x, y, z, R, r, g, b, a) => {
+    // ★human59：core 參數可調「白熱程度」（紫觸手尖用 0.4 → 保持紫粉而不是疊成白爆）
+    const glow = (x, y, z, R, r, g, b, a, core = 1) => {
       disc(x, y, z, R * 2.1, r, g, b, a * 0.5);
-      disc(x, y, z, R, Math.min(255, r + 90), Math.min(255, g + 70), Math.min(255, b + 60), a);
+      disc(x, y, z, R, Math.min(255, r + 90 * core), Math.min(255, g + 70 * core),
+           Math.min(255, b + 60 * core), a);
     };
     p.blendMode(p.ADD);
     p.noStroke();
@@ -3057,7 +3087,7 @@ class Leviathan {
     // 🟣 觸手尖紫光：每條顯形觸手的尖端一顆紫爆（與棘梢同款、色相不同）
     if (lv4 > 0 && this.backTents && this.backTentDefs && this.backTents.wpos) {
       const pk = Math.min(1, 0.45 + 0.25 * lv4);       // ★與⑤h 主公式同步（human56 起步曲線）
-      const shown = Math.min(this.backTentDefs.length, 2 + lv4 * 3);
+      const shown = Math.min(this.backTentDefs.length, 3 + lv4 * 3);
       const w = this.backTents.wpos;
       for (let i = 0; i < shown; i++) {
         const d = this.backTentDefs[i];
@@ -3067,8 +3097,8 @@ class Leviathan {
           x += w[base + k * 3]; y += w[base + k * 3 + 1]; z += w[base + k * 3 + 2];
         }
         const pu = pulse(i + 7);
-        glow(x / d.sides, y / d.sides, z / d.sides, (0.11 + 0.17 * pk) * pu,
-             190, 90 + 80 * pk, 255, (110 + 130 * pk) * pu);
+        glow(x / d.sides, y / d.sides, z / d.sides, (0.13 + 0.18 * pk) * pu,
+             190, 90 + 80 * pk, 255, (105 + 95 * pk) * pu, 0.40);
       }
     }
     p.blendMode(p.BLEND);
@@ -3387,12 +3417,78 @@ class Leviathan {
     ];
   }
 
+  // ★human59 效能：視錐剔除（只剔除「靜態環境」部件）——
+  //   本機實測 render 每幀 14ms（116k 次 p.vertex），環境佔一半以上；鏡頭後方/視野外的
+  //   石頭、枯樹、卵石直接跳過，零畫質損失。生物部件會形變 → 不剔除。
+  _cullPart(part) {
+    if (!part.world || !part.wpos) return false;
+    let bs = part._bs;                                   // 惰性快取包圍球（環境是靜態的）
+    if (!bs) {
+      const w = part.wpos;
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+      let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < w.length; i += 3) {
+        const x = w[i], y = w[i + 1], z = w[i + 2];
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (z < z0) z0 = z; if (z > z1) z1 = z;
+      }
+      const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+      let rr = 0;
+      for (let i = 0; i < w.length; i += 3) {
+        const dx = w[i] - cx, dy = w[i + 1] - cy, dz = w[i + 2] - cz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > rr) rr = d2;
+      }
+      bs = part._bs = { x: cx, y: cy, z: cz, r: Math.sqrt(rr) };
+    }
+    const e = this.camEye, tg = this.camTarget;
+    let fx = tg[0] - e[0], fy = tg[1] - e[1], fz = tg[2] - e[2];
+    const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+    const dx = bs.x - e[0], dy = bs.y - e[1], dz = bs.z - e[2];
+    const dist = Math.hypot(dx, dy, dz) || 1e-6;
+    if (dist - bs.r > 260) return true;                  // 遠裁面外
+    const cosA = (dx * fx + dy * fy + dz * fz) / dist;
+    if (cosA < -bs.r / dist) return true;                // 整顆在鏡頭背後
+    const half = Math.PI / 6 + Math.asin(Math.min(1, bs.r / dist));  // 垂直 FOV 60° + 球角半徑
+    return cosA < Math.cos(half);                        // 視野外
+  }
+
+  // ★human59 效能：靜態環境部件 → 轉成 p5.Geometry「保留模式」——
+  //   幾何只上傳 GPU 一次，之後每幀只發一次 draw call（不再逐頂點餵 p.vertex）；
+  //   生物會形變 → 仍走立即模式。失敗（p5 版本不同）就自動回退，不會靜默壞畫面。
+  _geomFor(p, part) {
+    if (part._geom) return part._geom;
+    if (part._geomFail || !window.p5 || !p5.Geometry || !p5.Vector) return null;
+    try {
+      const geom = new p5.Geometry(1, 1);
+      const { wpos, wnorm, faces } = part;
+      const gv = geom.vertices, gn = geom.vertexNormals, gu = geom.uvs;
+      for (let i = 0; i < wpos.length; i += 3) {
+        gv.push(new p5.Vector(wpos[i], wpos[i + 1], wpos[i + 2]));
+        gn.push(new p5.Vector(wnorm[i], wnorm[i + 1], wnorm[i + 2]));
+        gu.push(0, 0);
+      }
+      for (let i = 0; i < faces.length; i += 3) {
+        geom.faces.push([faces[i], faces[i + 1], faces[i + 2]]);
+      }
+      geom.gid = "env|" + part.id + "|" + part.base.length;   // 唯一 gid（避免所有部件共用同一塊 buffer）
+      part._geom = geom;
+      return geom;
+    } catch (e) {
+      part._geomFail = true;
+      console.warn("[levi] retained geometry 失敗 → 回退立即模式", part.id, e);
+      return null;
+    }
+  }
+
   // 立即模式畫三角面（環境與身體共用，一律吃「世界座標版」wpos/wnorm）
   drawParts(p, parts) {
     // 群組霧的回退值（render() 每個繪製群組前會更新 _gFog*）
     const gfS = this._gFogStart != null ? this._gFogStart : 4.2;
     const gfD = this._gFogDens != null ? this._gFogDens : 0.050;
     for (const part of parts) {
+      if (this._cullPart(part)) continue;   // ★human59 視錐剔除（只在鏡頭看得到時才送頂點）
       // 材質紋理分支：有標籤用標籤；沒標籤 → 環境(靜態 world)=0 不加、身體部件=5 皮膚毛孔
       if (this.shader) {
         this.shader.setUniform("uMat",
@@ -3416,8 +3512,14 @@ class Leviathan {
       }
       p.fill(part.color[0], part.color[1], part.color[2]);
       p.noStroke();
+      if (part.world && this.retainEnv !== false) {
+        const geom = this._geomFor(p, part);
+        if (geom) { p.model(geom); continue; }   // 保留模式：buffer 已快取 → 一次 draw call
+      }
       p.beginShape(p.TRIANGLES);
       const { wpos, wnorm, faces } = part;
+      // 註：曾試「直接寫 p5 immediate-mode 緩衝」跳過 vertex() 包裝 → 反而更慢
+      //   （RenderBuffer.push 每次 dirty 檢查的開銷 > new Vector），故保留標準 API。
       for (let i = 0; i < faces.length; i++) {
         const v = faces[i] * 3;
         p.normal(wnorm[v], wnorm[v + 1], wnorm[v + 2]);

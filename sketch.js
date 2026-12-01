@@ -39,6 +39,12 @@ if (DBG) {
 }
 let simT = 0;                  // 模擬時間（暫停時不累積）
 let fbScene = null;            // 場景 framebuffer（後製的來源畫面）
+// ★human59 自適應解析度：沒指定 ?ss= 時，依實際幀時自動調整超取樣倍率
+let ssDensity = 2;             // 目前 framebuffer 超取樣倍率（2 → 1.5 → 1）
+let ssAuto = false;            // 只有「網址沒指定 ?ss=」才自動調整
+let ssAcc = 0, ssN = 0;        // 幀時累加器（每 60 幀評估一次）
+let ssCool = 0;                // 換檔冷卻（避免來回跳）
+let ssSmooth = 0;              // 連續「很順」的評估次數（要撐幾秒才升回）
 let lastMeals = -1;            // 上一幀的進食數（變了就更新 HUD）
 let lastMutSig = "";           // 上一幀的六色特徵簽名（muts.join → 變了就更新 HUD）
 
@@ -103,6 +109,7 @@ function setup() {
 
   levi = new Leviathan(LEVIATAN);
   levi.shader = createShader(LEVI_VERT, LEVI_FRAG);
+  levi.retainEnv = new URLSearchParams(location.search).get("geom") !== "0";   // ★human59 靜態環境保留模式（?geom=0 對照）
   // 地行獸群：預設 3 隻（?walkers=N 可改 1~5；互相保持距離出生）
   const wq = new URLSearchParams(location.search);
   const nW = Math.max(1, Math.min(5, parseInt(wq.get("walkers") || "3", 10) || 3));
@@ -114,9 +121,11 @@ function setup() {
   // framebuffer = 離屏畫布（GPU 紋理），後製 pass 會對整張畫面做泛光/色散/銳化…
   // density=2 → 以 2 倍解析度渲染再縮-down（超取樣，邊緣變平滑）；?ss=1 關、?ss=3 三倍（更鋒但更吃 GPU）
   const ssQ = new URLSearchParams(location.search).get("ss");
+  ssAuto = ssQ === null;                                // ★human59：預設允許自動調整（?ss= 固定則不調）
+  ssDensity = ssQ === "1" ? pixelDensity() : (ssQ === "3" ? 3 : 2);
   fbScene = createFramebuffer({
     textureFiltering: LINEAR,                          // 後製縮放時較平順
-    density: ssQ === "1" ? pixelDensity() : (ssQ === "3" ? 3 : 2),  // 預設 2 超取樣
+    density: ssDensity,
   });
   postShader = createShader(POST_VERT, POST_FRAG);
   // ?post=0 可關閉後製（A/B 比較用）；?flipy=0/1 校正 framebuffer 上下方向
@@ -426,6 +435,12 @@ function tryHunt(src) {
 
 function windowResized() { resizeCanvas(windowWidth, windowHeight); }
 
+// ★human59 重建場景 framebuffer（自適應解析度換檔用）；舊的先 remove 釋放 GPU 記憶體
+function rebuildFbScene() {
+  try { if (fbScene && typeof fbScene.remove === "function") fbScene.remove(); } catch (e) {}
+  fbScene = createFramebuffer({ textureFiltering: LINEAR, density: ssDensity });
+}
+
 // ---------------------------------------------------------------------------
 // 每幀繪製
 // ---------------------------------------------------------------------------
@@ -444,6 +459,31 @@ function draw() {
   // 暫停：時間不走，但相機還能動（所以不用 noLoop）
   const dt = paused ? 0 : Math.min(deltaTime / 1000, 0.05);
   if (!paused) simT += dt * params.speed;
+
+  // ★human59 自適應解析度：實際幀時長期 >22ms（<45fps）→ 自動降超取樣；
+  //   連續 4 秒都 <17.2ms（穩 60）才升回。避免 2× 超取樣把動作拖卡。
+  if (ssAuto && frameCount > 60) {
+    const dtm = Math.min(deltaTime, 50);            // 夾住分頁切換造成的巨量單幀
+    ssAcc += dtm; ssN++;
+    if (ssCool > 0) ssCool -= dtm / 1000;           // 冷卻以「秒」計（慢機也能連降兩階）
+    if (ssAcc >= 1000) {
+      const avg = ssAcc / ssN;
+      ssAcc = 0; ssN = 0;
+      if (ssCool <= 0 && avg > 22 && ssDensity > 1.0) {
+        ssDensity = ssDensity >= 2 ? 1.5 : 1.0;
+        rebuildFbScene(); ssCool = 3; ssSmooth = 0;
+        if (DBG) evlog("ss", "density=" + ssDensity + "&avg=" + avg.toFixed(1));
+      } else if (ssCool <= 0 && avg < 17.2 && ssDensity < 2) {
+        if (++ssSmooth >= 4) {
+          ssDensity = ssDensity <= 1.0 ? 1.5 : 2;
+          rebuildFbScene(); ssCool = 3; ssSmooth = 0;
+          if (DBG) evlog("ss", "density=" + ssDensity + "&avg=" + avg.toFixed(1));
+        }
+      } else if (avg >= 17.2) {
+        ssSmooth = 0;
+      }
+    }
+  }
 
   // ── 紅色閃電（只在逆世界）：每 5~13 秒一次「雙閃」包絡，紅光掃過整個場景 ──
   if (flashFixed !== null) {
