@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human59";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human60";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -69,6 +69,7 @@ uniform float uChitin;         // 🟢甲殼硬化 0~1（human55 特徵）→ �
 uniform float uWing;           // 🔵蝠翼展開 0~1（human56）→ 翼區（物件 |x| 大）染熾藍＋自發光（不再只是默默變寬）
 uniform float uFury;           // 🟡疾走狂暴 0~1（human56）→ 全身熾黃邊光（放電感，一眼可辨）
 uniform float uMottle;         // 環境地表大尺度色斑 0/1（只給海床/紅土開 → 斑駁更寫實）
+uniform float uGlass;          // ★human60 環境玻璃釉層 0/1（只給環境群組；生物/地行獸不吃）
 uniform float uFogStart;       // 距離霧起始距離（環境近起 → 景深；生物晚起 → 主體清楚）
 uniform float uFogDens;        // 距離霧密度（越大越快融進地平霾）
 uniform float uCrack;          // 逆世界乾裂地縫的餘燼微光 0/1（只開地面群組）
@@ -357,6 +358,36 @@ void main() {
     vec3 skyRefl = uFogColor * 0.75 + uTopColor * 0.25;
     col += skyRefl * pow(fres, 1.6) * 0.30;
     col += vec3(0.85, 0.95, 1.00) * pow(max(dot(N, H1), 0.0), uShine * 3.5) * 0.45 * uSpec;
+
+    // ---- ★human60 環境玻璃釉層（uGlass=1，只給環境群組）----
+    //   使用者要「整體環境也加上玻璃感」：整片地貌像上了一層透明玻璃/濕釉。
+    //   ① 掠射角的天空鏡面（地面往地平線看會映出天空色）——玻璃的靈魂
+    //   ② 清漆級超緊亮點（稜線/砂紋上跳的冷白玻璃光）
+    //   ③ 玻璃邊緣透光（暗面邊緣透出環境色 → 厚度感）
+    //   生物與地行獸 uGlass=0 → 六色特徵辨識完全不受影響。
+    if (uGlass > 0.001) {
+      float gK = 0.70;                                  // 泥土＝濕釉（保留粗糙感）
+      if (uMat > 0.5 && uMat < 1.5) gK = 1.00;          // 岩：拋光玻璃
+      else if (uMat > 1.5 && uMat < 2.5) gK = 0.84;     // 樹皮：上釉
+      else if (uMat > 3.5 && uMat < 4.5) gK = 0.92;     // 藤蔓：亮面
+      float gF = pow(1.0 - abs(dot(N, V)), 2.2);        // 菲涅爾（掠射最強）
+      // 反射「天空漸層」而不是單一色：平貼地面往地平線看 → 映到地平線亮帶（濕玻璃的關鍵）；
+      // 俯視 → 映到較暗的天頂。逆世界暖橘、深海冷青（warmK 自動分離）。
+      vec3 R = reflect(-V, N);
+      float upR = clamp(R.z, 0.0, 1.0);
+      vec3 horiz = mix(vec3(0.92, 0.48, 0.26), vec3(0.30, 0.55, 0.90), 1.0 - warmK);
+      vec3 zen   = mix(vec3(0.10, 0.05, 0.055), vec3(0.015, 0.05, 0.13), 1.0 - warmK);
+      vec3 reflC = mix(horiz, zen, smoothstep(0.03, 0.60, upR));
+      col += reflC * (0.045 + gF * 0.60) * gK * uGlass;  // 天空鏡面（4.5% 基礎反射＝玻璃在任何角度都微微映天）
+      // 低角度太陽在玻璃上的「長條反光」（濕玻璃地面最明顯的日光路徑；深海 warmK=0 不啟用）
+      vec3 Hs = normalize(Lsun + V);
+      float sunG = pow(max(dot(N, Hs), 0.0), 60.0);
+      col += vec3(1.00, 0.62, 0.35) * sunG * 0.30 * gK * warmK * uGlass;
+      float gS = pow(max(dot(N, H1), 0.0), 130.0)
+               + pow(max(dot(N, H2), 0.0), 80.0) * 0.55; // 清漆亮點（雙光源）
+      col += vec3(0.92, 0.97, 1.00) * gS * 0.75 * gK * uGlass;
+      col += vec3(0.45, 0.65, 0.90) * pow(fres, 1.3) * 0.16 * gK * uGlass;  // 玻璃邊緣
+    }
   }
 
   // ---- 乾裂地縫的餘燼微光（只開逆世界地面 uCrack=1）：細縫透紅熱、緩慢呼吸 ----
@@ -4141,6 +4172,7 @@ class Leviathan {
       this.shader.setUniform("uShine", 20.0);       // ★human58 玻璃：高光收緊一點（10→20）
       this.shader.setUniform("uAO", 0.68);          // 環境 AO 加深（0.60→0.68）→ 石縫/側面更立體、更接地
       this.shader.setUniform("uMottle", 1.0);       // 環境：地表大尺度色斑（更寫實）
+      this.shader.setUniform("uGlass", 1.0);        // ★human60：環境玻璃釉層開
       this.shader.setUniform("uAlien", 0.0);        // 環境不異形化
       this.shader.setUniform("uChitin", 0.0);       // 環境不吃甲殼硬化（uniform 會跨群組殘留 → 每群組都歸零）
       this._gChit = 0; this._gWing = 0; this._gFury = 0;   // ★per-part 特徵 uniform：環境群組全關
@@ -4154,6 +4186,7 @@ class Leviathan {
       this.shader.setUniform("uTexYaw", 0);
       this.drawParts(p, this.worldVis);             // 只畫目前環境的物件
       this.shader.setUniform("uMottle", 0.0);       // 生物：不加地表色斑
+      this.shader.setUniform("uGlass", 0.0);        // ★human60：生物不吃環境玻璃釉（六色特徵不受影響）
       this.shader.setUniform("uAlien", alien);      // 生物：異形化程度（human55 恆 0）
       this.shader.setUniform("uChitin", chitK);     // 🟢甲殼硬化只掛身體群組（env/walker 已歸零）
       this._gChit = chitK; this._gWing = wingK; this._gFury = furyK;   // ★per-part 特徵 uniform：身體群組開
