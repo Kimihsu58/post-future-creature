@@ -59,6 +59,7 @@ let postShader = null;         // 後製 shader（泛光/色散/銳化…）
 let postOn = true;             // ?post=0 關閉後製（A/B 比較）
 let flipY = 1.0;               // framebuffer Y 翻轉（實測校正；?flipy=0 可切換）
 let fxOn = true;               // ?fx=0 → 後製全關（純取樣，除錯用）
+let postDebug = 0;             // ?depthdbg=1 顯示深度 / =2 顯示 AO（除錯用）
 
 // 攝影機球座標（z 為上）；目標點預設對準生物出生位置 (0, 0, -4)
 //（tx/ty 是水平面 x/y，tz 才是「深度」— 別搞混！）
@@ -126,6 +127,8 @@ function setup() {
   fbScene = createFramebuffer({
     textureFiltering: LINEAR,                          // 後製縮放時較平順
     density: ssDensity,
+    antialias: false,                                  // ★human61：關 MSAA → depth texture 才真的可取樣（SSAO/DOF 用；AA 交給 2× 超取樣＋FXAA）
+    depthFormat: FLOAT,
   });
   postShader = createShader(POST_VERT, POST_FRAG);
   // ?post=0 可關閉後製（A/B 比較用）；?flipy=0/1 校正 framebuffer 上下方向
@@ -133,6 +136,7 @@ function setup() {
   postOn = pq.get("post") !== "0";
   if (pq.has("flipy")) flipY = pq.get("flipy") === "1" ? 1.0 : 0.0;
   if (pq.get("fx") === "0") fxOn = false;   // 後製效果全關（只留純取樣）
+  postDebug = parseFloat(pq.get("depthdbg") || "0") || 0;   // 1=深度、2=AO（除錯）
 
   // HUD：頂點/面數（模型 + 深海環境的即時總計）
   let tv = 0, tf = 0;
@@ -438,7 +442,10 @@ function windowResized() { resizeCanvas(windowWidth, windowHeight); }
 // ★human59 重建場景 framebuffer（自適應解析度換檔用）；舊的先 remove 釋放 GPU 記憶體
 function rebuildFbScene() {
   try { if (fbScene && typeof fbScene.remove === "function") fbScene.remove(); } catch (e) {}
-  fbScene = createFramebuffer({ textureFiltering: LINEAR, density: ssDensity });
+  fbScene = createFramebuffer({
+    textureFiltering: LINEAR, density: ssDensity,
+    antialias: false, depthFormat: FLOAT,              // ★human61：保留可取樣的 depth（SSAO/DOF）
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -537,8 +544,18 @@ function draw() {
     clear();                    // 清畫布 + 深度（不然上一幀的深度會擋掉這張 quad）
     shader(postShader);
     postShader.setUniform("uScene", fbScene);     // p5 會自動取 framebuffer 的顏色紋理
+    postShader.setUniform("uDepth", fbScene.depthP5Texture);   // ★human61：depth texture（SSAO/DOF）
     postShader.setUniform("uRes", [width, height]);
     postShader.setUniform("uTime", millis() / 1000);
+    postShader.setUniform("uNear", 0.1);
+    postShader.setUniform("uFar", 250);
+    postShader.setUniform("uDebug", postDebug);
+    // ★human61：depth-aware 後製（SSAO/DOF）
+    postShader.setUniform("uAO", 0.62);           // 環境光遮蔽：接觸暗部（0=關）
+    postShader.setUniform("uDOF", 0.50);          // 景深：遠景柔化（0=關）
+    postShader.setUniform("uFocus", levi.camDist || 9.5);
+    postShader.setUniform("uTanHalfFov", Math.tan(PI / 6));
+    postShader.setUniform("uAspect", width / height);
     // 各效果強度（想調氣氛直接改這裡；0 = 該效果關閉）
     postShader.setUniform("uBloom", 0.95);        // 泛光：亮部暈開（裂縫餘燼/光柱更出彩）
     postShader.setUniform("uCA", 0.70);           // ★human57 淨化：色散 1.0→0.70（邊緣 R/B 分離更含蓄，雜色感↓）
@@ -556,6 +573,8 @@ function draw() {
       postShader.setUniform("uSharp", 0);
       postShader.setUniform("uContrast", 0);
       postShader.setUniform("uGrade", 0);
+      postShader.setUniform("uAO", 0);
+      postShader.setUniform("uDOF", 0);
     }
     noStroke();
     // 滿版四邊形：直接給 NDC 座標 -1~1（不依賴相機矩陣 → 一定剛好蓋滿畫面）

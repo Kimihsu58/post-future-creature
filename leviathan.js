@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human60";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human61";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -74,7 +74,7 @@ uniform float uFogStart;       // 距離霧起始距離（環境近起 → 景�
 uniform float uFogDens;        // 距離霧密度（越大越快融進地平霾）
 uniform float uCrack;          // 逆世界乾裂地縫的餘燼微光 0/1（只開地面群組）
 uniform float uT;              // 時間（裂縫餘燼呼吸用）
-uniform float uMat;            // 材質：0=無 1=岩 2=樹皮 3=泥土 4=藤蔓 5=皮膚 6=甲殼 → 各自的紋理
+uniform float uMat;            // 材質：0=無 1=岩 2=樹皮 3=泥土 4=藤蔓 5=皮膚 6=甲殼 7=草 8=落葉 9=貝殼
 uniform vec3 uTexOrg;          // 物件空間原點（紋理「黏」在物件上，移動時不游泳；0=靜態環境）
 uniform float uTexYaw;         // 物件朝向繞 Z 弧度（0 → 物件空間＝世界空間）
 
@@ -116,7 +116,10 @@ float ridge3(vec3 p) {                            // 山脊線：峰在 n=0.5 �
 
 // 各材質的「微觀地形」高度場（給法線擾動 → 光打上去有真的凹凸起伏）
 float matH(vec3 p) {
-  if (uMat > 5.5) {                                                    // 甲殼：板節帶起伏 + 幾丁質顆粒
+  if (uMat > 8.5) return fbm3(p * 5.2) * 0.55 + ridge3(vec3(p.x * 7.0, p.y * 2.0, p.z * 7.0) + 13.0) * 0.45; // 貝殼：放射肋
+  if (uMat > 7.5) return fbm3(p * 7.0) * 0.62 + ridge3(vec3(p.x * 9.0, p.y * 9.0, p.z * 3.0) + 29.0) * 0.38; // 落葉：葉脈
+  if (uMat > 6.5) return vn(vec3(p.x * 13.0, p.y * 13.0, p.z * 3.0)) * 0.70 + vn(p * 4.0 + 7.0) * 0.30; // 草：縱向纖維
+  if (uMat > 5.5 && uMat < 6.5) {                                      // 甲殼：板節帶起伏 + 幾丁質顆粒
     return fbm3(p * 6.0) * 0.55 + (0.5 + 0.5 * sin(p.y * 9.0)) * 0.45;
   }
   if (uMat > 4.5) return fbm3(p * 7.5) * 0.55 + vn(p * 19.0) * 0.45;   // 皮膚：細皺 + 毛孔顆粒
@@ -163,7 +166,10 @@ void main() {
     else if (uMat > 2.5 && uMat < 3.5) bAmp = 0.32;   // 泥土：團粒起伏（0.26→0.32）
     else if (uMat > 3.5 && uMat < 4.5) bAmp = 0.30;   // 藤蔓：皺皮（0.24→0.30）
     else if (uMat > 4.5 && uMat < 5.5) bAmp = 0.26;   // 皮膚：毛孔細皺
-    else if (uMat > 5.5) bAmp = 0.42;                 // 甲殼：板節立體
+    else if (uMat > 5.5 && uMat < 6.5) bAmp = 0.42;   // 甲殼：板節立體
+    else if (uMat > 6.5 && uMat < 7.5) bAmp = 0.20;   // 草：葉片縱向纖維
+    else if (uMat > 7.5 && uMat < 8.5) bAmp = 0.16;   // 落葉：葉脈
+    else if (uMat > 8.5) bAmp = 0.26;                 // 貝殼：肋紋
     N = normalize(N - (T * (hT - h0) + B * (hB - h0)) / e * uBump * bAmp * bumpFade);
   }
 
@@ -257,7 +263,7 @@ void main() {
       base *= 0.95 + 0.10 * pore * closeH;              // 毛孔高頻 → 快速淡出（遠看不再像噪點）
       base = mix(base, base * vec3(1.10, 0.90, 0.88), smoothstep(0.55, 0.82, tone) * 0.68);  // 斑處偏血紅
       base = mix(base, base * vec3(0.86, 0.92, 0.97), smoothstep(0.55, 0.82, 1.0 - tone) * 0.40); // 淺斑處偏青冷
-    } else {
+    } else if (uMat < 6.5) {
       // ===== 甲殼（地行獸）：橫向板節帶 + 幾丁質顆粒 + 縱向刮痕 =====
       float plate = 0.5 + 0.5 * sin(tp.y * 9.0);        // 板節（物件空間 Y＝身體長軸 → 一節一節）
       float seam = smoothstep(0.84, 1.0, plate);        // 板節接縫（暗線）
@@ -268,6 +274,31 @@ void main() {
       base *= 1.0 - 0.64 * seam;                        // 接縫沉暗（立體分節）
       base *= 1.0 - 0.32 * smoothstep(0.80, 0.97, scratch) * close;  // 戰鬥刮痕（近看）
       base = mix(base, base * vec3(1.28, 1.14, 1.06), smoothstep(0.55, 0.88, chitin) * 0.45);  // 硬殼亮斑
+    } else if (uMat < 7.5) {
+      // ===== 草/海草：縱向纖維 + 根部沉暗、葉尖偏亮 =====
+      float fiber = vn(vec3(tp.x * 15.0, tp.y * 15.0, tp.z * 3.2) + 41.0);
+      float tip = smoothstep(-11.6, -9.5, tp.z);
+      base *= 0.55 + 0.75 * fiber;
+      base = mix(base * 0.70, base * 1.22, tip);              // 根部暗、梢部亮
+      base = mix(base, base * vec3(1.25, 1.12, 0.82),
+                 smoothstep(0.60, 0.90, fiber) * 0.35 * close);
+      base *= 0.92 + 0.12 * vn(tp * 6.0 + 5.0);               // 葉片大尺度色差
+    } else if (uMat < 8.5) {
+      // ===== 落葉：葉脈 + 腐斑（紅土上的一片鏽色/枯黃）=====
+      float vein = ridge3(vec3(tp.x * 8.0, tp.y * 8.0, tp.z * 4.0) + 53.0);
+      float blot = fbm3(tp * 3.0 + 17.0);
+      base *= 0.70 + 0.45 * blot;
+      base = mix(base, base * vec3(1.25, 1.05, 0.75),
+                 smoothstep(0.55, 0.85, vein) * 0.50);
+      base *= 0.86 + 0.24 * vein;
+      base *= 1.0 - 0.22 * smoothstep(0.68, 0.92, blot);      // 腐斑沉暗
+    } else {
+      // ===== 貝殼/珊瑚碎屑：放射肋 + 鈣質亮斑 =====
+      float band = 0.5 + 0.5 * sin(length(tp.xy) * 9.0 + fbm3(tp * 3.0 + 3.0) * 4.0);
+      base *= 0.78 + 0.35 * band;
+      base = mix(base, base * vec3(1.18, 1.12, 1.02),
+                 smoothstep(0.60, 0.90, band) * 0.50);
+      base *= 0.92 + 0.14 * vn(tp * 14.0 + 71.0);             // 鈣質顆粒
     }
   }
   // 人形化皮膚（uAlien）：威可那式 —— 蒼白人膚 + 黑紅血管網 + 高頻皺褶
@@ -370,6 +401,9 @@ void main() {
       if (uMat > 0.5 && uMat < 1.5) gK = 1.00;          // 岩：拋光玻璃
       else if (uMat > 1.5 && uMat < 2.5) gK = 0.84;     // 樹皮：上釉
       else if (uMat > 3.5 && uMat < 4.5) gK = 0.92;     // 藤蔓：亮面
+      else if (uMat > 6.5 && uMat < 7.5) gK = 0.28;     // 草：絨面（不要塑膠亮）
+      else if (uMat > 7.5 && uMat < 8.5) gK = 0.40;     // 落葉：微濕
+      else if (uMat > 8.5) gK = 0.72;                   // 貝殼：鈣質微光
       float gF = pow(1.0 - abs(dot(N, V)), 2.2);        // 菲涅爾（掠射最強）
       // 反射「天空漸層」而不是單一色：平貼地面往地平線看 → 映到地平線亮帶（濕玻璃的關鍵）；
       // 俯視 → 映到較暗的天頂。逆世界暖橘、深海冷青（warmK 自動分離）。
@@ -415,6 +449,11 @@ void main() {
 
   // ---- 距離霧：起點/密度每群組各一組（環境早起濃 → 景深；生物晚起 → 主體清楚）----
   float fog = clamp(1.0 - exp(-max(dist - uFogStart, 0.0) * uFogDens), 0.0, 0.94);
+  // ★human61 高度霧：貼地一層較濃的霾（只給環境 uGlass=1；生物/地行獸不受影響）
+  //   近景（<8 單位）不壓 → 地面細節保留；中遠景慢慢融進地平霾 → 空氣透視
+  float hFog = (1.0 - smoothstep(-11.8, -6.0, vP.z))
+             * smoothstep(8.0, 42.0, dist) * 0.30 * uGlass;
+  fog = clamp(fog + hFog * (1.0 - fog), 0.0, 0.94);
   col = mix(col, uFogColor, fog);
 
   gl_FragColor = vec4(col, 1.0);
@@ -432,6 +471,10 @@ const ENV_PALETTE = {
   up:  { bg: [9, 4, 8],  glowBg: [4, 2, 4],  haze: [26, 10, 11],
          amb: [0.10, 0.07, 0.08], top: [1.0, 0.45, 0.36], ash: [155, 143, 136] },
 };
+
+// ★human61：低角度暖陽方向（世界空間，指向太陽）。必須跟 shader 裡的 Lsun 同步；
+//   投影陰影 / 天空太陽盤 / 玻璃反光都吃同一個方向 → 光影不會各說各話。
+const SUN_DIR = { x: 0.78, y: -0.42, z: 0.26 };
 
 // 某環境目前的背景/霧色（0~255）；閃電 flash(0~1) 會把它瞬間紅移
 function envFogRGB(envName, glow, flash) {
@@ -524,6 +567,7 @@ class Leviathan {
       pt.sway = { gz: 0, h: 0, ph: Math.random() * 6.28, amp: 0.05 };
     this.buildLitter();   // 紅土碎屑斑塊
     this.buildPebbles();  // 地表碎石/貝殼殘骸（兩種環境共用 → 地面不再空蕩）
+    this.buildGroundCover(); // ★human61：乾草/海草/枯枝/落葉/碎石/貝殼（合併部件、純視覺）
     this.buildBones();    // 獵物骨骸堆（吃剩的殘渣 → 生存痕跡）
     this.buildPods();     // 地面孢子囊光點（逆世界蒼白青綠微光，緩慢呼吸）
     this.buildColossus();
@@ -619,6 +663,7 @@ class Leviathan {
     const seen = new Set();
     const body = [], world = [];
     for (const part of this.parts) {
+      if (part.noWire) continue;              // ★human61：草/落葉/碎石不進線框（避免幾萬條邊拖垮 wire 模式）
       const out = part.world ? world : body;
       const f = part.faces;
       for (let i = 0; i < f.length; i += 3) {
@@ -1639,9 +1684,10 @@ class Leviathan {
       + 0.5 * Math.sin((x * 0.6 + y * 0.8) * 0.11 + 3);
   }
 
-  // 海床：27×27 格、覆蓋 110×110 世界單位的起伏沙丘
+  // 海床：64×64 格、覆蓋 110×110 世界單位的起伏沙丘
+  //   ★human61：27→64（8,192 三角面）→ 沙丘稜線/斜面光影更細，近景不再看到大片折線
   buildSeabed() {
-    const N = 27, S = 110;
+    const N = 64, S = 110;
     const part = { id: "seabed", world: true, base: [], faces: [], pos: null, normals: null,
                    mat: 3,                        // 材質＝泥土（團粒/細砂/礫石紋理）
                    color: [34, 46, 74],
@@ -1692,7 +1738,7 @@ class Leviathan {
       const part = { id: "rock" + k, world: true, base: [], faces: [], pos: null,
                      normals: null, mat: 1, color: cs.slice(),
                      colorSea: cs, colorUp: cu };
-      this.shadows.push({ x: cx, y: cy, r: s * 1.5, a: 105 }); // 接地陰影（比物體大一圈）
+      this.shadows.push({ x: cx, y: cy, r: s * 1.5, a: 105, h: s * 1.0 }); // 接地陰影（比物體大一圈）
       const gz = this.floorZ(cx, cy);
       // 實例化：xy 乘 s、z 乘 s*squash、底部半埋 +s*0.15
       this.addInstanced(part, meshes[k % meshes.length],
@@ -1913,7 +1959,7 @@ class Leviathan {
       part.sway = { gz: gz - 1.2, h, ph: rnd() * 6.28, amp: 0.26 + rnd() * 0.16 };
       this.trees.push({ x: cx, y: cy, r: 2.2 });
       this.obstacles.push({ x: cx, y: cy, r: 2.2, zTop: gz + h + 2 });  // +2 = 樹枝高度餘裕
-      this.shadows.push({ x: cx, y: cy, r: 3.2, a: 95 });   // 樹根陰影
+      this.shadows.push({ x: cx, y: cy, r: 3.2, a: 95, h: h * 0.55 });   // 樹根陰影
     }
 
     // ---- 遠景枯樹剪影：圍在活動範圍外（r 48~78），更高大、近黑 → 霧吃成剪影 ----
@@ -2069,7 +2115,7 @@ class Leviathan {
     this.colossus = part;
     this.colossusBaseZ = gz;
     this.obstacles.push({ x: gx, y: gy, r: 9, zTop: gz + 40 });   // 腿腳的迴避範圍（巨塔永遠高過生物）
-    this.shadows.push({ x: gx, y: gy, r: 10.5, a: 85 });   // 巨影腳下大片暗斑
+    this.shadows.push({ x: gx, y: gy, r: 10.5, a: 85, h: 10 });   // 巨影腳下大片暗斑
     // 巨影背後的紅色風暴光暈：同一條射線更遠處 → 黑塔永遠襯在紅光前（剪影才讀得出來）
     this.stormGlow = { x: gx * 1.5, y: gy * 1.5, z: gz + 17, r: 15 };
   }
@@ -2905,8 +2951,203 @@ class Leviathan {
         }
       }
       this.finalizePart(part);
-      if (s > 0.6) this.shadows.push({ x: cx, y: cy, r: s * 1.5, a: 75 });
+      if (s > 0.6) this.shadows.push({ x: cx, y: cy, r: s * 1.5, a: 75, h: s * 0.6 });
     }
+  }
+
+  // ==========================================================================
+  // ★human61 地表植被/碎屑：乾草、枯枝、落葉、碎石、海草、貝殼
+  //   - 全部 deterministic、合併成少數部件 → draw call 不爆
+  //   - 純視覺：不加 obstacle、不影響碰撞/吞食/角色位置
+  //   - 逆世界：乾草/枯枝/落葉；深海：海草/貝殼；碎石兩種環境共用
+  // ==========================================================================
+  buildGroundCover() {
+    let seed = 9107;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const mk = (id, env, mat, color) => ({ id, world: true, env, base: [], faces: [],
+                                           pos: null, normals: null, mat, color, noWire: true });
+    const up = mk("coverGrassUp", "up", 7, [110, 84, 46]);
+    const sea = mk("coverGrassSea", "sea", 7, [36, 78, 58]);
+    const twigs = mk("coverTwigs", "up", 2, [44, 28, 22]);
+    const leavesA = mk("coverLeavesA", "up", 8, [106, 46, 28]);
+    const leavesB = mk("coverLeavesB", "up", 8, [122, 82, 38]);
+    const shells = mk("coverShells", "sea", 9, [126, 122, 108]);
+    // 碎石：三種色階、兩種環境共用（colorSea/colorUp）
+    const gravel = [
+      { id: "gravelA", world: true, base: [], faces: [], pos: null, normals: null,
+        mat: 1, noWire: true, colorSea: [42, 48, 60], colorUp: [54, 46, 42] },
+      { id: "gravelB", world: true, base: [], faces: [], pos: null, normals: null,
+        mat: 1, noWire: true, colorSea: [66, 72, 84], colorUp: [82, 72, 60] },
+      { id: "gravelC", world: true, base: [], faces: [], pos: null, normals: null,
+        mat: 1, noWire: true, colorSea: [92, 94, 98], colorUp: [108, 96, 80] },
+    ];
+
+    // ---- 乾草/海草：叢生（先抽叢中心，再在周圍長 4~7 根）----
+    const tuft = (part, cx, cy, count, hMin, hMax, wMin, wMax, lean) => {
+      for (let i = 0; i < count; i++) {
+        const x = cx + (rnd() - 0.5) * 1.6;
+        const y = cy + (rnd() - 0.5) * 1.6;
+        const z = this.floorZ(x, y) + 0.02;
+        const h = hMin + rnd() * (hMax - hMin);
+        const w = wMin + rnd() * (wMax - wMin);
+        const yaw = rnd() * Math.PI * 2;
+        const lx = Math.cos(yaw + Math.PI * 0.5), ly = Math.sin(yaw + Math.PI * 0.5);
+        this.addBlade(part, x, y, z, h, w, yaw,
+                      lx * lean * (0.6 + rnd() * 0.8),
+                      ly * lean * (0.6 + rnd() * 0.8));
+      }
+    };
+    for (let c = 0; c < 60; c++) {                       // 逆世界：外圈乾草
+      const ang = rnd() * Math.PI * 2, rad = 4.5 + rnd() * 43;
+      tuft(up, Math.cos(ang) * rad, Math.sin(ang) * rad,
+           4 + Math.floor(rnd() * 4), 0.40, 1.40, 0.040, 0.085, 0.55);
+    }
+    for (let c = 0; c < 30; c++) {                       // 中近景再加一層（鏡頭附近有草可看）
+      const ang = rnd() * Math.PI * 2, rad = 3.5 + rnd() * 15;
+      tuft(up, Math.cos(ang) * rad, Math.sin(ang) * rad,
+           4 + Math.floor(rnd() * 4), 0.35, 1.20, 0.035, 0.080, 0.65);
+    }
+    for (const tr of this.trees) {                       // 樹根附近更密、更長
+      for (let c = 0; c < 3; c++) {
+        tuft(up, tr.x + (rnd() - 0.5) * 5.5, tr.y + (rnd() - 0.5) * 5.5,
+             3 + Math.floor(rnd() * 4), 0.60, 1.90, 0.045, 0.100, 0.75);
+      }
+    }
+    for (let c = 0; c < 50; c++) {                       // 深海：海草（更高、更寬、偏冷綠）
+      const ang = rnd() * Math.PI * 2, rad = 4.5 + rnd() * 43;
+      tuft(sea, Math.cos(ang) * rad, Math.sin(ang) * rad,
+           4 + Math.floor(rnd() * 4), 0.9, 2.8, 0.070, 0.160, 0.9);
+    }
+    for (let c = 0; c < 20; c++) {
+      const ang = rnd() * Math.PI * 2, rad = 3.5 + rnd() * 15;
+      tuft(sea, Math.cos(ang) * rad, Math.sin(ang) * rad,
+           4 + Math.floor(rnd() * 4), 0.8, 2.4, 0.060, 0.140, 0.9);
+    }
+
+    // ---- 枯枝：3 段折線（用 tube，低面數）----
+    for (let k = 0; k < 72; k++) {
+      const ang = rnd() * Math.PI * 2, rad = 3.5 + rnd() * 44;
+      const x = Math.cos(ang) * rad, y = Math.sin(ang) * rad;
+      const z = this.floorZ(x, y) + 0.05;
+      const yaw = rnd() * Math.PI * 2;
+      const len = 0.6 + rnd() * 2.2;
+      const bend = (rnd() - 0.5) * 0.8;
+      const pts = [
+        [x, y, z],
+        [x + Math.cos(yaw) * len * 0.55, y + Math.sin(yaw) * len * 0.55, z + 0.06 + rnd() * 0.12],
+        [x + Math.cos(yaw + bend) * len, y + Math.sin(yaw + bend) * len, z + 0.02],
+      ];
+      this.tube(twigs, pts, 0.035 + rnd() * 0.055, 0.012 + rnd() * 0.02, 4, 0);
+    }
+
+    // ---- 落葉：兩色（鏽紅 / 枯黃），樹根附近與隨機地面都有 ----
+    const leaf = (part, x, y, s) => {
+      const z = this.floorZ(x, y) + 0.015;
+      const yaw = rnd() * Math.PI * 2;
+      const tilt = (rnd() - 0.5) * 0.18;
+      this.addLeaf(part, x, y, z, s, yaw, tilt);
+    };
+    for (let k = 0; k < 260; k++) {
+      const ang = rnd() * Math.PI * 2, rad = 3 + rnd() * 45;
+      leaf(rnd() < 0.55 ? leavesA : leavesB,
+           Math.cos(ang) * rad, Math.sin(ang) * rad, 0.10 + rnd() * 0.22);
+    }
+    for (const tr of this.trees) {
+      for (let k = 0; k < 16; k++) {
+        leaf(rnd() < 0.5 ? leavesA : leavesB,
+             tr.x + (rnd() - 0.5) * 7, tr.y + (rnd() - 0.5) * 7,
+             0.08 + rnd() * 0.20);
+      }
+    }
+
+    // ---- 碎石：三色階、由小到大；集中在中近景（遠景交給霧）----
+    for (let k = 0; k < 240; k++) {
+      const ang = rnd() * Math.PI * 2, rad = 3 + rnd() * 44;
+      const x = Math.cos(ang) * rad, y = Math.sin(ang) * rad;
+      const s = 0.055 + Math.pow(rnd(), 1.7) * 0.34;
+      const part = gravel[(rnd() * 3) | 0];
+      this.addStone(part, x, y, this.floorZ(x, y) + s * 0.12, s);
+    }
+
+    // ---- 貝殼：深海扇形鈣質殘片 ----
+    for (let k = 0; k < 110; k++) {
+      const ang = rnd() * Math.PI * 2, rad = 3.5 + rnd() * 42;
+      const x = Math.cos(ang) * rad, y = Math.sin(ang) * rad;
+      this.addShell(shells, x, y, this.floorZ(x, y) + 0.02,
+                    0.12 + rnd() * 0.34, rnd() * Math.PI * 2);
+    }
+
+    for (const part of [up, sea, twigs, leavesA, leavesB, shells, ...gravel]) this.finalizePart(part);
+    // 不 push obstacle：這些只是視覺裝飾，不影響移動/吞食/角色位置
+  }
+
+  // 一片草葉：3 段、2 個四邊形；根部寬、梢部收尖
+  addBlade(part, x, y, z, h, w, yaw, leanX, leanY) {
+    const wx = Math.cos(yaw), wy = Math.sin(yaw);
+    const base = part.base.length / 3;
+    const levels = [0, 0.55, 1];
+    for (let i = 0; i < 3; i++) {
+      const t = levels[i];
+      const cx = x + leanX * t * t, cy = y + leanY * t * t, cz = z + h * t;
+      const ww = w * (1 - t * 0.92);
+      part.base.push(cx - wx * ww, cy - wy * ww, cz,
+                     cx + wx * ww, cy + wy * ww, cz);
+    }
+    for (let i = 0; i < 2; i++) {
+      const a = base + i * 2, b = a + 1, c = a + 3, d = a + 2;
+      part.faces.push(a, b, c, a, c, d);
+    }
+  }
+
+  // 一片落葉：菱形（4 頂點、2 三角），尖端微微翹起
+  addLeaf(part, x, y, z, s, yaw, tilt) {
+    const wx = Math.cos(yaw), wy = Math.sin(yaw);
+    const lx = -wy, ly = wx;
+    const base = part.base.length / 3;
+    part.base.push(
+      x - lx * s * 0.55, y - ly * s * 0.55, z + 0.01,
+      x + wx * s * 0.34, y + wy * s * 0.34, z,
+      x + lx * s * 0.95, y + ly * s * 0.95, z + tilt * s,
+      x - wx * s * 0.34, y - wy * s * 0.34, z
+    );
+    part.faces.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
+  // 小碎石：低面數變形球（5×3 段），底部半埋；相位由座標決定 → deterministic
+  addStone(part, x, y, z, s) {
+    const NU = 5, NV = 3;
+    const base = part.base.length / 3;
+    const ph1 = Math.sin(x * 12.9898 + y * 78.233) * 6.28;
+    const ph2 = Math.sin(x * 39.346 + y * 11.135) * 6.28;
+    for (let i = 0; i <= NV; i++) {
+      const phi = (i / NV) * Math.PI;
+      for (let j = 0; j <= NU; j++) {
+        const th = (j / NU) * Math.PI * 2;
+        const r = 1 + 0.28 * Math.sin(th * 3 + ph1) * Math.sin(phi * 2 + ph2);
+        part.base.push(x + Math.cos(th) * Math.sin(phi) * r * s,
+                       y + Math.sin(th) * Math.sin(phi) * r * s,
+                       z + Math.cos(phi) * r * s * 0.62);
+      }
+    }
+    for (let i = 0; i < NV; i++) {
+      for (let j = 0; j < NU; j++) {
+        const a = base + i * (NU + 1) + j, b = a + 1, c = a + NU + 2, d = a + NU + 1;
+        part.faces.push(a, b, c, a, c, d);
+      }
+    }
+  }
+
+  // 貝殼：扇形（中心微拱、外圈貼地），6 個三角面
+  addShell(part, x, y, z, s, yaw) {
+    const base = part.base.length / 3;
+    part.base.push(x, y, z + s * 0.18);          // 殼頂（微拱）
+    const N = 6;
+    for (let i = 0; i <= N; i++) {
+      const a = yaw + (i / N) * Math.PI;          // 半圓扇
+      const rr = s * (0.85 + 0.15 * Math.sin(i * 2.3 + yaw));
+      part.base.push(x + Math.cos(a) * rr, y + Math.sin(a) * rr, z + 0.01);
+    }
+    for (let i = 0; i < N; i++) part.faces.push(base, base + 1 + i, base + 2 + i);
   }
 
   // ==========================================================================
@@ -2956,8 +3197,9 @@ class Leviathan {
   setEnv(name) {
     this.env = name === "sea" ? "sea" : "up";
     const up = this.env === "up";
-    // 可見的環境物件：深海排除 env:"up" 的枯樹/藤蔓/巨影
-    this.worldVis = up ? this.worldParts : this.worldParts.filter(pt => !pt.env);
+    // 可見的環境物件：只畫「無 env」或「目前 env」的部件
+    //   ★human61：支援 sea-only 的海草/貝殼（舊版只排除 env:"up"，up 模式會把 sea-only 也畫出來）
+    this.worldVis = this.worldParts.filter(pt => !pt.env || pt.env === this.env);
     // 配色（海床/礁岩依環境換色）
     for (const pt of this.worldParts) {
       if (pt.colorSea) pt.color = up && pt.colorUp ? pt.colorUp : pt.colorSea;
@@ -2966,7 +3208,7 @@ class Leviathan {
     this.edgesWorldVis = [];
     const e = this.edgesWorld;
     for (let i = 0; i < e.length; i += 3) {
-      if (!up && e[i].env === "up") continue;
+      if (e[i].env && e[i].env !== this.env) continue;
       this.edgesWorldVis.push(e[i], e[i + 1], e[i + 2]);
     }
   }
@@ -3021,6 +3263,8 @@ class Leviathan {
 
   drawBurst(p) {
     const eye = this.camEye;
+    const g = p.drawingContext;
+    if (g && g.depthMask) g.depthMask(false);          // ★human61：透明特效不寫 depth（SSAO/DOF 不誤判）
     p.noStroke();
     p.beginShape(p.TRIANGLES);
     for (const b of this.burst) {
@@ -3039,6 +3283,7 @@ class Leviathan {
       p.vertex(ax, ay, az); p.vertex(cx, cy, cz); p.vertex(dx, dy, dz);
     }
     p.endShape();
+    if (g && g.depthMask) g.depthMask(true);
   }
 
   // ==========================================================================
@@ -3049,6 +3294,8 @@ class Leviathan {
   drawFeatGlow(p, t) {
     const lv0 = this.muts[0] || 0, lv1 = this.muts[1] || 0, lv4 = this.muts[4] || 0;
     if (!lv0 && !lv1 && !lv4) return;
+    const gctx = p.drawingContext;
+    if (gctx && gctx.depthMask) gctx.depthMask(false);   // ★human61：發光特效不寫 depth
     const cam = this.camEye;
     // ★human56：柔邊光點（billboard 圓盤：中心亮 → 邊 0，walker 眼同款 TRIANGLE_FAN 柔光法）
     //   舊版 quad 方塊有硬稜角＝看起來像貼紙；圓盤雙層暈才像「燒著的光」
@@ -3133,6 +3380,7 @@ class Leviathan {
       }
     }
     p.blendMode(p.BLEND);
+    if (gctx && gctx.depthMask) gctx.depthMask(true);
   }
 
   // ==========================================================================
@@ -3142,6 +3390,8 @@ class Leviathan {
   drawFury(p, t) {
     const lv3 = this.muts[3] || 0;
     if (lv3 < 1) return;
+    const gctx = p.drawingContext;
+    if (gctx && gctx.depthMask) gctx.depthMask(false);   // ★human61：電弧不寫 depth
     const k = Math.min(1, 0.40 + 0.25 * lv3);          // ★human56 起步曲線：lv1 就 0.65（與 furyK 同步）
     const P = this.pose;
     const seed = Math.floor(t * 18);                   // 18fps 閃爍（每幀換一組折線 → 閃電感）
@@ -3192,6 +3442,7 @@ class Leviathan {
     }
     p.blendMode(p.BLEND);
     p.noStroke();
+    if (gctx && gctx.depthMask) gctx.depthMask(true);
   }
 
   // ==========================================================================
@@ -3201,6 +3452,8 @@ class Leviathan {
   drawSenseFx(p, t) {
     const lv5 = this.muts[5] || 0;
     if (lv5 < 1) return;
+    const gctx = p.drawingContext;
+    if (gctx && gctx.depthMask) gctx.depthMask(false);   // ★human61：聲呐環/光束不寫 depth
     const k = Math.min(1, 0.40 + 0.22 * lv5);          // ★human56 起步曲線：lv1 就 0.62（與 sense 同步）
     const P = this.pose;
     p.blendMode(p.ADD);
@@ -3246,6 +3499,7 @@ class Leviathan {
     }
     p.blendMode(p.BLEND);
     p.noStroke();
+    if (gctx && gctx.depthMask) gctx.depthMask(true);
   }
 
   // ==========================================================================
@@ -3591,6 +3845,10 @@ class Leviathan {
     const hor = this.env === "up" ? [66, 20, 18] : [13, 46, 88]; // 地平線（亮帶拉強 → 天空有戲劇感）
     const flAdd = this.env === "up" ? [60, 14, 10] : [24, 34, 46]; // 閃電增亮色
     const cl = v => (v > 255 ? 255 : v < 0 ? 0 : v);
+    // ★human61：太陽方位/仰角（跟 SUN_DIR 同一個方向 → 天空亮斑對得上主光）
+    const sl = Math.hypot(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z) || 1;
+    const sunAz = Math.atan2(SUN_DIR.y, SUN_DIR.x);
+    const sunEl = Math.asin(SUN_DIR.z / sl);
     // 仰角 e = z/R：>0 天空（地平線→天頂）、<0 地平線下（快速融進霧色 → 無色縫）
     //   az = 方位角（海面微光用）
     const colAt = (e, az) => {
@@ -3610,8 +3868,15 @@ class Leviathan {
       const glow = Math.exp(-dAz * dAz * 2.6) *
                    Math.exp(-(e - 0.02) * (e - 0.02) * 30.0) * 72;    // 餘暉輝光（低空）
       const gcol = warmSky ? [1.0, 0.36, 0.22] : [0.34, 0.64, 0.92];
+      // ★human61：太陽周圍的大氣暈（低空、方位對齊 SUN_DIR；太陽盤另外畫）
+      let dAzS = az - sunAz;
+      dAzS = Math.abs(Math.atan2(Math.sin(dAzS), Math.cos(dAzS)));
+      const sunHalo = warmSky
+        ? Math.exp(-dAzS * dAzS * 9.0) * Math.exp(-(e - sunEl) * (e - sunEl) * 55.0) * 34 : 0;
+      const sunCol = warmSky ? [1.0, 0.52, 0.28] : [0, 0, 0];
       const boost = 0.45 + 0.55 * (1 - Math.abs(e));  // 閃電時地平線一帶更亮
-      const out = [0, 1, 2].map(i => cl((c[i] + gcol[i] * (band + glow) + flAdd[i] * fl * boost) * dim));
+      const out = [0, 1, 2].map(i => cl((c[i] + gcol[i] * (band + glow)
+        + sunCol[i] * sunHalo + flAdd[i] * fl * boost) * dim));
       // 深海水面微光：地平線一帶緩慢明暗波動（往上看水面光斑漂移 → 水平線不再是死平線）
       if (this.env === "sea" && t && e > -0.02 && e < 0.26) {
         const k2 = 1 - e / 0.26;
@@ -3643,6 +3908,52 @@ class Leviathan {
       }
       p.endShape();
     }
+  }
+
+  // ==========================================================================
+  // ★human61：天空太陽盤（低角度暖陽）＋大氣暈
+  //   位置 = SUN_DIR × 142（跟 shader 主光、投影陰影、玻璃反光同一方向）
+  //   畫在天空穹頂之後、雲層之前 → 雲會蓋住太陽（正確的遮擋層次）
+  // ==========================================================================
+  drawSun(p, mode) {
+    if (this.env !== "up") return;
+    const dim = mode === "glow" ? 0.28 : 1;
+    const R = 142;
+    const sl = Math.hypot(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z) || 1;
+    const sx = SUN_DIR.x / sl * R, sy = SUN_DIR.y / sl * R, sz = SUN_DIR.z / sl * R;
+    const eye = this.camEye;
+    let fx = eye[0] - sx, fy = eye[1] - sy, fz = eye[2] - sz;
+    const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+    let rx = fy, ry = -fx;                            // 公告牌水平右向量
+    const rl = Math.hypot(rx, ry) || 1e-6; rx /= rl; ry /= rl;
+    const ux = ry * fz, uy = -rx * fz, uz = rx * fy - ry * fx;
+    const g = p.drawingContext;
+    if (g && g.depthMask) g.depthMask(false);
+    shaderOff(p);
+    p.noStroke();
+    p.blendMode(p.ADD);
+    const disc = (rad, cr, cg, cb, a) => {
+      p.beginShape(p.TRIANGLE_FAN);
+      p.fill(cr, cg, cb, a);
+      p.vertex(sx, sy, sz);
+      p.fill(cr, cg, cb, 0);
+      const SEG = 28;
+      for (let i = 0; i <= SEG; i++) {
+        const ang = (i / SEG) * Math.PI * 2;
+        const dx = Math.cos(ang) * rad, dy = Math.sin(ang) * rad;
+        p.vertex(sx + rx * dx + ux * dy,
+                 sy + ry * dx + uy * dy,
+                 sz + uz * dy);
+      }
+      p.endShape(p.CLOSE);
+    };
+    // 三層：大氣暈 → 日冕 → 白熱核心（post bloom 會再把核心暈開）
+    disc(20.0, 255, 118, 64, 12 * dim);
+    disc(9.0, 255, 158, 86, 26 * dim);
+    disc(4.6, 255, 208, 142, 58 * dim);
+    disc(2.4, 255, 244, 214, 145 * dim);
+    p.blendMode(p.BLEND);
+    if (g && g.depthMask) g.depthMask(true);
   }
 
   // ==========================================================================
@@ -3780,16 +4091,42 @@ class Leviathan {
     };
     // 靜態投射物（建造時收集的清單）
     for (const s of this.shadows) blob(s.x, s.y, s.r, s.a);
+
+    // ★human61：低角度太陽的投影長影（只逆世界；深海是頂光 → 用接地暗斑即可）
+    //   影子方向 = 背光方向（-SUN_DIR 的水平分量），長度 = 高度 / 太陽仰角（上限 16 防爆走）
+    //   用一串柔邊 blob 疊成「長條軟影」→ 樹/岩石不再像漂浮的貼紙
+    const hx = -SUN_DIR.x, hy = -SUN_DIR.y;
+    const hl = Math.hypot(hx, hy) || 1;
+    const sux = hx / hl, suy = hy / hl;
+    if (this.env === "up") {
+      for (const s of this.shadows) {
+        const h = s.h || s.r * 0.9;
+        const len = Math.min(h / Math.max(SUN_DIR.z, 0.12) * 0.80, 16);
+        for (let i = 1; i <= 5; i++) {
+          const f = i / 5;
+          blob(s.x + sux * len * f, s.y + suy * len * f,
+               s.r * (0.75 + 0.55 * f), s.a * 0.32 * (1 - f * 0.60));
+        }
+      }
+    }
+
     // 利維坦：離地越高 → 陰影越大越淡（懸浮感）
     //   提強（105→140 底、下限 25→40）：深海懸浮時 lift 大，舊參數掉到 25 幾乎看不見 → 沒有接地感
     const P = this.pose;
     const lift = Math.max(0, P.z - this.floorZ(P.x, P.y));
     blob(P.x, P.y, 3.4 + lift * 0.32, Math.max(40, 140 - lift * 6));
+    // ★human61：主體的投影方向（往背光側偏移 → 懸浮也有明確光源）
+    if (this.env === "up") {
+      const off = Math.min(lift * 0.8, 4.5);
+      blob(P.x + sux * off, P.y + suy * off,
+           3.4 + lift * 0.34, Math.max(24, 80 - lift * 3.5));
+    }
     // 地行獸：貼地小暗斑（吞食中會跟著縮小，最後消失）
     for (const w of ws) {
       if (w.eaten) continue;
       const sc = w.swallow ? Math.max(0.1, 1 - (w.swallow.t / w.swallow.dur) * 0.9) : 1;
       blob(w.x, w.y, 1.9 * sc, 115 * sc);
+      if (this.env === "up") blob(w.x + sux * 0.45, w.y + suy * 0.45, 1.7 * sc, 55 * sc);
     }
     if (g && g.depthMask) g.depthMask(true);
   }
@@ -4020,6 +4357,8 @@ class Leviathan {
 
   // 海洋雪：朝向鏡頭的「軟光點」（中心亮、邊緣0 的漸變圓盤）—— 不再是硬方塊
   drawSnow(p, mode, t) {
+    const gctx = p.drawingContext;
+    if (gctx && gctx.depthMask) gctx.depthMask(false);   // ★human61：海雪/餘燼不寫 depth（避免 SSAO/DOF 假邊）
     const eye = this.camEye, tgt = this.camTarget;
     // 視線方向 → 螢幕平面的「右 / 上」（方塊對稱，正負方向不影響外觀）
     let fx = tgt[0] - eye[0], fy = tgt[1] - eye[1], fz = tgt[2] - eye[2];
@@ -4099,6 +4438,7 @@ class Leviathan {
     }
     p.endShape();
     if (em && p.blendMode) p.blendMode(p.BLEND);            // 還原一般混合（後面還有別的 draw）
+    if (gctx && gctx.depthMask) gctx.depthMask(true);
   }
 
   // ==========================================================================
@@ -4132,6 +4472,7 @@ class Leviathan {
 
     // ====== 天空穹頂 + 高空雲層（最底層；雲用 depthMask 關深度 → 實體能蓋住雲） ======
     this.drawSky(p, mode, fl, t);
+    if (this.env === "up" && mode !== "wire") this.drawSun(p, mode);
     if (this.env === "up" && mode !== "wire") this.drawClouds(p, mode, t, fl);
 
     // ====== 閃電實體：打閃瞬間劈落的折線電光（疊在天空/雲上，被實體蓋住） ======

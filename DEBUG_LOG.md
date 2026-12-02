@@ -163,6 +163,13 @@
 | human60 | 「整體環境也加上玻璃感」（生物上輪已是玻璃質感，環境仍偏霧面） | human58 只給環境 `uSpec 0.16 / uShine 20` 的濕玻璃微光，沒有鏡面反射、清漆亮點與邊緣透光 → 岩石/紅土/海床近看仍是粗糙霧面，跟玻璃生物不同調 | shader 新增 `uGlass`（環境群組=1、生物/地行獸=0，六色特徵完全不吃）；玻璃釉層＝①**天空漸層鏡面**：反彈向量取 `R.z` 混「地平線亮帶↔天頂暗色」（逆世界暖橘 `(0.92,0.48,0.26)`／深海冷青 `(0.30,0.55,0.90)`，`warmK` 自動分離）＋4.5% 基礎反射（任何角度都微微映天）②清漆級雙光源亮點 `pow(NH,130)/(80)` 冷白玻璃光③玻璃邊緣透光 `pow(fres,1.3)`④低角度太陽長條反光 `pow(NH_sun,60)`（乘 `warmK`，深海不啟用）；材質權重：岩 1.00／藤蔓 0.92／樹皮 0.84／泥土 0.70（濕釉保留粗糙感）。玻璃區塊只在 `uMode<0.5` 有機皮層內 → glow 模式不受影響 | ✅ |
 | | **驗證**：`fps` **60.4／0 錯誤**；`perf_probe` dpr2 **avg 16.66 / p90 17.20 / p99 18.10 / max 24.00 / 0 幀 >25ms**（玻璃 shader 未吃掉效能餘裕）；`mut_verify` **22/22**（六色特徵、吞食、黃疾走全過）、`audio_verify` **12/12**（音效零回歸）；`cmp_pair` up/sea 前後視＋`shade=glow`／`wire=1` 冒煙全部 0 錯誤；`mat_survey` 近景特寫（海岩/海床/枯樹/紅土礫）確認玻璃釉層到位：岩石邊稜白亮清漆、地面濕玻璃反光、枯樹上釉。截圖 `/tmp/h60c_up_front.png`、`/tmp/h60c_up_back.png`、`/tmp/h60c_sea_front.png`、`/tmp/mat_sea_rock.png`、`/tmp/mat_up_tree.png`、`/tmp/mat_sea_bed.png` | | | |
 
+### 2026-12-02 — 網頁版「3A 生存遊戲寫實」輪（human61）
+
+| 版本 | 症狀 | 根因 | 修法 | 狀態 |
+|---|---|---|---|---|
+| human61 | 「把網頁版利維坦升級到 3A 生存遊戲寫實」：只升光照/材質/陰影/環境細節/後製/氛圍，**不改場景布局、物件位置、遊戲機制、角色設計** | ①場景只有顏色 framebuffer、沒有 depth → 無法做 SSAO/DOF；岩石/生物與地面接觸處只靠假暗斑，遠景沒有鏡頭景深 ②海床 27×27 折線粗、地表只有 40 litter/36 pebbles，近景空 ③主光 `Lsun` 與天空暖光方位不一致、沒有太陽盤 ④沒有投影長影/高度霧，遠景只剩距離霧 | **後製**：framebuffer 改 `antialias:false`＋`depthFormat:FLOAT`（MSAA 會讓 depth texture 無效）；`post.js` 新增 depth-aware SSAO（8 taps，鄰近 depth 重建法線）＋DOF（6 taps，對焦 `levi.camDist`）、Bloom 32→24 taps、ACES/分級/暗角/顆粒/Dither；`?fx=0` 關 AO/DOF、`?depthdbg=1/2` 除錯。**環境**：海床 27→64（8,192 三角面）；`uMat` 7/8/9＝草/落葉/貝殼；`buildGroundCover()` 合併乾草/海草/枯枝/落葉/三色碎石/貝殼（`noWire`、不加 obstacle、不影響碰撞/吞食/角色位置）；`setEnv` 支援 sea-only 部件；高度霧只給環境 `uGlass=1`。**光照**：`SUN_DIR=(0.78,-0.42,0.26)` 與 shader `Lsun`／天空太陽盤／長影／玻璃反光同步；天空加太陽盤＋大氣暈；逆世界低角度長投影陰影（5 段柔邊 blob，上限 16 單位）；透明粒子/特效 `depthMask(false)` 不污染 SSAO/DOF。**材質**：草縱向纖維/根部暗梢亮、落葉葉脈/腐斑、貝殼放射肋；玻璃權重草 0.28/落葉 0.40/貝殼 0.72 | ✅ |
+| | **驗證**：`perf_probe` dpr2 up **avg 16.66 / p90 17.60 / p99 19.70 / max 21.40 / 0 幀 >25ms**、sea **p99 18.20 / max 19.20**；`mut_verify` **22/22**（六色特徵/吞食/黃疾走；截圖 `/tmp/mut_*`）；`audio_verify` **14/14**（重建版，含原 12 項＋版本同步/404；API/counts/F 鍵/吞食鏈/M 鍵）、`audio_render_check` **15/15**（五音峰值/RMS/ZCR 正常）；`cmp_pair` up/sea/`shade=glow`/`shade=wire` 全 0 錯誤；太陽盤固定鏡頭 `/tmp/h61_sun1.png`、`/tmp/h61_sun2.png` 可見且與主光同向；最終截圖 `/tmp/h61_final_up_front.png`、`h61_final_sea_front.png`、`h61_final_glow_front.png`、`h61_final_wire_front.png`。wire 模式是全場景線框、human60 基準 dpr1 即 8 FPS（本輪 7 FPS 同級，非遊戲模式）；normal 60 FPS、0 JS/shader 錯誤 | | | |
+
 ### 2026-12-01 — 網頁版「紫觸手浮誇＋地形燈光寫實＋動作順暢」輪（human59）
 
 | 版本 | 症狀 | 根因 | 修法 | 狀態 |
