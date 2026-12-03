@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human62";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human63";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -4219,6 +4219,25 @@ class Leviathan {
       blob(w.x, w.y, 1.9 * sc, 115 * sc);
       if (this.env === "up") blob(w.x + sux * 0.45, w.y + suy * 0.45, 1.7 * sc, 55 * sc);
     }
+    // ★human63：閃電打地瞬間的冷白接地光（畫在地面之後才不會被地形蓋掉）
+    if (this.env === "up" && this.bolt && this.bolt.life > 0 && this.bolt.strike) {
+      const k = Math.max(0, Math.min(1, this.bolt.life / 0.20)) * Math.min(1, (this.flash || 0) * 1.6);
+      if (k > 0.02) {
+        const s = this.bolt.strike, R = 2.6;
+        p.blendMode(p.ADD);
+        p.beginShape(p.TRIANGLE_FAN);
+        p.fill(205, 225, 255, 105 * k);
+        p.vertex(s[0], s[1], this.floorZ(s[0], s[1]) + 0.10);
+        p.fill(120, 155, 255, 0);
+        for (let i = 0; i <= 18; i++) {
+          const a = (i / 18) * Math.PI * 2;
+          const x = s[0] + Math.cos(a) * R, y = s[1] + Math.sin(a) * R;
+          p.vertex(x, y, this.floorZ(x, y) + 0.10);
+        }
+        p.endShape();
+        p.blendMode(p.BLEND);
+      }
+    }
     if (g && g.depthMask) g.depthMask(true);
   }
 
@@ -4227,70 +4246,113 @@ class Leviathan {
   //   亮度跟著 flashV 衰減；用「相機距離 × 係數」換算線寬（WEBGL 線寬是世界單位）
   //   depthMask 關掉 → 電光疊在所有實體上（閃電本來就最亮、蓋過一切）
   // ==========================================================================
+  // 中點位移：把一條線段遞迴折成有粗有細的自然閃電路徑
+  //   amp 逐層 ×0.55；z 保持單調往下，避免往回勾成「閃電毛毛蟲」
+  jagPath(a, b, amp, levels, rnd) {
+    let pts = [a.slice(), b.slice()];
+    for (let l = 0; l < levels; l++) {
+      const out = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p = pts[i], q = pts[i + 1];
+        const mid = [
+          (p[0] + q[0]) * 0.5 + (rnd() - 0.5) * amp,
+          (p[1] + q[1]) * 0.5 + (rnd() - 0.5) * amp,
+          (p[2] + q[2]) * 0.5 + (rnd() - 0.5) * amp * 0.35,
+        ];
+        const zlo = Math.min(p[2], q[2]), zhi = Math.max(p[2], q[2]);
+        mid[2] = Math.max(zlo, Math.min(zhi, mid[2]));
+        out.push(mid, q);
+      }
+      pts = out;
+      amp *= 0.55;
+    }
+    return pts;
+  }
+
   drawBolt(p, mode, fl) {
-    // 偵測「亮起瞬間」（fl 從低跳到 >0.4）→ 重建一條隨機折線
+    // 偵測「亮起瞬間」（fl 從低跳到 >0.4）→ 重建一條新的閃電樹
     if (fl > 0.4 && this.prevFlash <= 0.4) {
       let seed = (Math.random() * 1e9) | 0;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      // ?bolt=x,y 指定劈落位置（除錯用）；預設隨機繞一圈
-      const ang = Math.random() * Math.PI * 2, rad = 30 + Math.random() * 45;
-      const bx = this.forcedBolt ? this.forcedBolt.x : Math.cos(ang) * rad;
-      const by = this.forcedBolt ? this.forcedBolt.y : Math.sin(ang) * rad;
-      let x = bx, y = by;
-      const zTop = 14 + rnd() * 6;
-      const pts = [[x, y, zTop]];
-      const N = 7 + ((rnd() * 4) | 0);
-      for (let i = 1; i <= N; i++) {                      // 主幹：每段隨機側折、直落而下
-        x += (rnd() - 0.5) * 5.5;
-        y += (rnd() - 0.5) * 5.5;
-        pts.push([x, y, zTop - (zTop - (this.floorZ(x, y) + 0.5)) * (i / N)]);
-      }
-      const brs = [];                                     // 分叉：從主幹中段岔出 1~2 條短枝
-      const nb = 1 + ((rnd() * 2) | 0);
-      for (let b = 0; b < nb; b++) {
-        const from = pts[2 + ((rnd() * (N - 3)) | 0)];
-        const bp = [from.slice()];
-        let bx = from[0], by = from[1], bz = from[2];
-        const dir = rnd() * Math.PI * 2;
-        for (let i = 0; i < 3; i++) {
-          bx += Math.cos(dir) * 2.2 + (rnd() - 0.5) * 2;
-          by += Math.sin(dir) * 2.2 + (rnd() - 0.5) * 2;
-          bz -= (bz - this.floorZ(bx, by)) * 0.45;
-          bp.push([bx, by, bz]);
+      // ?bolt=x,y 指定劈落位置（除錯用）；預設落在鏡頭前方視野內，避免劈在背後看不到
+      const camFwdA = Math.atan2(this.camTarget[1] - this.camEye[1],
+                                 this.camTarget[0] - this.camEye[0]);
+      const ang = camFwdA + (Math.random() - 0.5) * 1.10;
+      const rad = 30 + Math.random() * 30;
+      const bx = this.forcedBolt ? this.forcedBolt.x : this.camTarget[0] + Math.cos(ang) * rad;
+      const by = this.forcedBolt ? this.forcedBolt.y : this.camTarget[1] + Math.sin(ang) * rad;
+      const zTop = 17 + rnd() * 7;
+      const gx = bx + (rnd() - 0.5) * 6;
+      const gy = by + (rnd() - 0.5) * 6;
+      const gz = this.floorZ(gx, gy) + 0.55;
+      // 主通道：5 層中點位移 → 32 段；上粗下細（w0 1.0 → w1 0.62）
+      const main = this.jagPath([bx, by, zTop], [gx, gy, gz], 3.0, 5, rnd);
+      const lines = [{ pts: main, w0: 1.00, w1: 0.62 }];
+      // 分叉：從主幹上/中段長出，帶 1 層子分叉；不全部落地
+      const addBranch = (start, dirA, len, depth, w0) => {
+        const end = [
+          start[0] + Math.cos(dirA) * len,
+          start[1] + Math.sin(dirA) * len,
+          start[2] - (len * 0.42 + rnd() * 2.2),
+        ];
+        end[2] = Math.max(this.floorZ(end[0], end[1]) + 0.35, end[2]);
+        const bp = this.jagPath(start, end, Math.max(0.55, len * 0.20), 3, rnd);
+        for (const pt of bp) pt[2] = Math.max(this.floorZ(pt[0], pt[1]) + 0.30, pt[2]);
+        lines.push({ pts: bp, w0, w1: w0 * 0.28 });
+        if (depth > 0 && rnd() < 0.72) {
+          const from = bp[1 + ((rnd() * (bp.length - 3)) | 0)];
+          addBranch(from, dirA + (rnd() - 0.5) * 1.7, len * 0.56, depth - 1, w0 * 0.55);
         }
-        brs.push(bp);
+      };
+      const nb = 4 + ((rnd() * 3) | 0);
+      for (let b = 0; b < nb; b++) {
+        const from = main[2 + ((rnd() * (main.length * 0.48)) | 0)];
+        addBranch(from, rnd() * Math.PI * 2, 4.5 + rnd() * 7.5, 1, 0.62 + rnd() * 0.16);
       }
-      this.bolt = { pts, brs, life: 0.5 };                // life：電光殘影慢慢消
+      this.bolt = { lines, life: 0.20, top: [bx, by, zTop], strike: [gx, gy, gz] };
     }
     this.prevFlash = fl;
     if (!this.bolt || this.bolt.life <= 0) return;
-    this.bolt.life -= 0.016;                               // 約 0.5 秒消散（視覺殘影）
-    const a = Math.min(255, 235 * Math.min(1, fl * 1.4) * (this.bolt.life / 0.5));
-    const w = this.camDist * 0.006;
+    this.bolt.life -= 0.016;
+    const lifeK = Math.max(0, this.bolt.life / 0.20);
+    const a = Math.min(1, fl * 1.5) * lifeK;
+    if (a < 0.01) return;
+    const eye = this.camEye;
+    const baseW = this.camDist * 0.0042;               // 世界寬度；再乘距離 → 螢幕寬度不因透視下寬上窄
     const g = p.drawingContext;
     if (g && g.depthMask) g.depthMask(false);
     shaderOff(p);
-    p.noFill();
-    // 外層：粗而淡的紅暈（霓虹暈開感）；內層：細而亮的白熱核心
-    p.strokeWeight(w * 3.2);
-    p.stroke(255, 90, 70, a * 0.35);
-    p.beginShape(p.LINES);
-    const allLines = [this.bolt.pts, ...this.bolt.brs];
-    for (const line of allLines)
-      for (let i = 0; i < line.length - 1; i++) {
-        p.vertex(line[i][0], line[i][1], line[i][2]);
-        p.vertex(line[i + 1][0], line[i + 1][1], line[i + 1][2]);
+    p.noStroke();
+    // 一條線 = 世界空間的三角形緞帶；寬度沿路徑上粗下細
+    const drawRibbon = (line, col, alpha, widthMul) => {
+      const pts = line.pts, n = pts.length;
+      p.beginShape(p.TRIANGLE_STRIP);
+      for (let i = 0; i < n; i++) {
+        const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n - 1, i + 1)];
+        const tx = p1[0] - p0[0], ty = p1[1] - p0[1], tz = p1[2] - p0[2];
+        const vx = eye[0] - pts[i][0], vy = eye[1] - pts[i][1], vz = eye[2] - pts[i][2];
+        let px = ty * vz - tz * vy, py = tz * vx - tx * vz, pz = tx * vy - ty * vx;
+        const pl = Math.hypot(px, py, pz) || 1e-6;
+        px /= pl; py /= pl; pz /= pl;
+        const s = i / Math.max(1, n - 1);
+        const wf = line.w0 + (line.w1 - line.w0) * s;
+        const d = Math.hypot(vx, vy, vz);
+        const w = baseW * (d / this.camDist) * wf * widthMul;
+        const edge = 0.66 + 0.34 * (1 - s);            // 上亮下淡（不是等寬白管）
+        p.fill(col[0], col[1], col[2], alpha * edge);
+        p.vertex(pts[i][0] + px * w, pts[i][1] + py * w, pts[i][2] + pz * w);
+        p.fill(col[0], col[1], col[2], alpha * edge);
+        p.vertex(pts[i][0] - px * w, pts[i][1] - py * w, pts[i][2] - pz * w);
       }
-    p.endShape();
-    p.strokeWeight(w);
-    p.stroke(255, 235, 225, a);                           // 白熱核心
-    p.beginShape(p.LINES);
-    for (const line of allLines)
-      for (let i = 0; i < line.length - 1; i++) {
-        p.vertex(line[i][0], line[i][1], line[i][2]);
-        p.vertex(line[i + 1][0], line[i + 1][1], line[i + 1][2]);
-      }
-    p.endShape();
+      p.endShape();
+    };
+    // 三層：藍白電暈 → 內暈 → 白熱核心（不是紅霓虹管）
+    p.blendMode(p.ADD);
+    for (const line of this.bolt.lines) drawRibbon(line, [70, 95, 235], 26 * a, 4.2);
+    for (const line of this.bolt.lines) drawRibbon(line, [115, 155, 255], 42 * a, 2.3);
+    for (const line of this.bolt.lines) drawRibbon(line, [195, 215, 255], 70 * a, 1.15);
+    p.blendMode(p.BLEND);
+    for (const line of this.bolt.lines) drawRibbon(line, [255, 253, 245], 235 * a, 0.48);
     if (g && g.depthMask) g.depthMask(true);
   }
 

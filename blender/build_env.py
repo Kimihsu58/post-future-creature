@@ -214,24 +214,54 @@ def build_tree(idx, far=False):
         y = math.sin(lean_a) * lean * f * f + math.cos(f * 4.1 + idx) * 0.014
         z = -0.10 + 1.10 * f                    # 底部埋 0.10、樹梢 1.0
         pts.append(Vector((x, y, z)))
-        r = trunk_r * (1.0 - 0.60 * f)
+        # human63：樹幹不再像下寬上窄的胡蘿蔔 → 收斂率 60%→34%
+        r = trunk_r * (1.0 - 0.34 * f)
         if f < 0.18:                            # 根張：基部外擴（板根）
-            r *= 1.0 + 2.4 * ((0.18 - f) / 0.18) ** 1.4
+            r *= 1.0 + 0.90 * ((0.18 - f) / 0.18) ** 1.8
         radii.append(r)
         # 根張的 6 棱波瓣只長在最下面幾環，往上快速淡出
-        lobe_amps.append(0.40 * max(0.0, (0.16 - f) / 0.16))
+        lobe_amps.append(0.26 * max(0.0, (0.16 - f) / 0.16))
     ring_tube(verts, faces, pts, radii, 8 if not far else 5,
               lobe_n=6, lobe_amps=lobe_amps, lobe_ph=idx * 0.9,
               cap_tip=True, cap_base=True)
 
-    # ---- 樹枝：向外上岔、末端下垂（枯枝尖勾）----
-    nb = 5 if not far else 3
     hangs = []                                  # 掛點（垂掛藤蔓從這裡垂下）
+
+    # ---- 領枝：上段分叉 2~3 條較粗的枝，讓樹冠不是尖錐形 ----
+    leaders = 2 if far else 3
+    for li in range(leaders):
+        lf = (0.60 + li * 0.11 if far else 0.58 + li * 0.095) + rnd.uniform(-0.035, 0.035)
+        i0 = min(N - 1, max(1, int(lf * N)))
+        start = pts[i0]
+        r0 = radii[i0] * (0.62 if far else 0.72) * rnd.uniform(0.85, 1.10)
+        a = rnd.uniform(0, TAU)
+        dx, dy = math.cos(a), math.sin(a)
+        dz = rnd.uniform(1.0, 1.45)
+        ll = rnd.uniform(0.20, 0.34)
+        LN = 3 if far else 4
+        lpts, lrads = [], []
+        px, py, pz = start.x, start.y, start.z
+        for i in range(LN + 1):
+            lpts.append(Vector((px, py, pz)))
+            lrads.append(max(0.004, r0 * (1.0 - 0.62 * i / LN)))
+            dl = math.hypot(dx, dy, dz) or 1.0
+            px += dx / dl * ll / LN
+            py += dy / dl * ll / LN
+            pz += dz / dl * ll / LN
+            dz -= 0.12
+            dx += rnd.uniform(-0.25, 0.25)
+            dy += rnd.uniform(-0.25, 0.25)
+        ring_tube(verts, faces, lpts, lrads, 5 if far else 6,
+                  cap_tip=True, cap_base=False)
+        hangs.append(lpts[max(1, LN // 2)])
+
+    # ---- 樹枝：向外上岔、末端下垂（枯枝尖勾）＋一層細枝 ----
+    nb = 7 if not far else 4
     for _ in range(nb):
-        bf = rnd.uniform(0.40, 0.90)
+        bf = rnd.uniform(0.32, 0.92)
         i0 = min(N - 1, int(bf * N))
         start = pts[i0]
-        r0 = radii[i0] * 0.50                   # 枝根 = 該處樹幹半徑的一半
+        r0 = radii[i0] * 0.55                   # 枝根 = 該處樹幹半徑的 55%
         a = rnd.uniform(0, TAU)
         dx, dy = math.cos(a), math.sin(a)
         dz = rnd.uniform(0.55, 0.95)
@@ -252,6 +282,31 @@ def build_tree(idx, far=False):
         ring_tube(verts, faces, bpts, brads, 6 if not far else 4,
                   cap_tip=True, cap_base=False)
         hangs.append(bpts[max(1, BN // 2)])     # 枝中段 = 掛藤點
+
+        # 細枝：從枝條中段再分叉，補足樹冠的真實感
+        for _tw in range(1 if far else 2):
+            ti = rnd.randint(1, max(1, BN - 1))
+            ts = bpts[ti]
+            tr = brads[ti] * rnd.uniform(0.45, 0.65)
+            ta = a + rnd.uniform(-1.5, 1.5)
+            tdx, tdy = math.cos(ta), math.sin(ta)
+            tdz = rnd.uniform(0.25, 0.90)
+            tl = rnd.uniform(0.07, 0.16)
+            TN = 2 if far else 3
+            tpts, trads = [], []
+            tx, ty, tz = ts.x, ts.y, ts.z
+            for i in range(TN + 1):
+                tpts.append(Vector((tx, ty, tz)))
+                trads.append(max(0.003, tr * (1.0 - 0.68 * i / TN)))
+                dl = math.hypot(tdx, tdy, tdz) or 1.0
+                tx += tdx / dl * tl / TN
+                ty += tdy / dl * tl / TN
+                tz += tdz / dl * tl / TN
+                tdz -= 0.30
+                tdx += rnd.uniform(-0.35, 0.35)
+                tdy += rnd.uniform(-0.35, 0.35)
+            ring_tube(verts, faces, tpts, trads, 4 if not far else 3,
+                      cap_tip=True, cap_base=False)
 
     # ---- 垂掛藤蔓（逆世界標誌）：從樹枝垂下、微彎扭、垂到地面附近 ----
     nv = rnd.randint(3, 6) if not far else 2
