@@ -551,17 +551,17 @@ function draw() {
     postShader.setUniform("uFar", 250);
     postShader.setUniform("uDebug", postDebug);
     // ★human61：depth-aware 後製（SSAO/DOF）
-    postShader.setUniform("uAO", 0.62);           // 環境光遮蔽：接觸暗部（0=關）
-    postShader.setUniform("uDOF", 0.50);          // 景深：遠景柔化（0=關）
+    postShader.setUniform("uAO", 0.58);           // 環境光遮蔽：接觸暗部（0=關）
+    postShader.setUniform("uDOF", 0.46);          // 景深：遠景柔化（0=關）
     postShader.setUniform("uFocus", levi.camDist || 9.5);
     postShader.setUniform("uTanHalfFov", Math.tan(PI / 6));
     postShader.setUniform("uAspect", width / height);
     // 各效果強度（想調氣氛直接改這裡；0 = 該效果關閉）
-    postShader.setUniform("uBloom", 0.95);        // 泛光：亮部暈開（裂縫餘燼/光柱更出彩）
+    postShader.setUniform("uBloom", 0.86);        // ★human62：泛光收斂（0.95→0.86）→ 亮點不再糊成白斑
     postShader.setUniform("uCA", 0.70);           // ★human57 淨化：色散 1.0→0.70（邊緣 R/B 分離更含蓄，雜色感↓）
     postShader.setUniform("uVig", 1.0);           // 暗角：四角壓暗
-    postShader.setUniform("uGrain", 0.50);        // ★human57 淨化：顆粒 0.8→0.50（膠片感保留但不髒）
-    postShader.setUniform("uSharp", 0.45);        // ★human57 淨化：銳化 0.6→0.45（減少邊緣白邊暈）
+    postShader.setUniform("uGrain", 0.36);        // ★human62：顆粒再收（0.50→0.36）→ 畫面更精實
+    postShader.setUniform("uSharp", 0.50);        // ★human62：銳化微抬（0.45→0.50）→ 材質細節更實
     postShader.setUniform("uContrast", 0.85);     // 對比：filmic S 曲線（拉強 → 整體更立體）
     postShader.setUniform("uGrade", 1.0);         // 分級：暗部冷青藍、亮部暖（冷暖層次）
     postShader.setUniform("uFlipY", flipY);       // framebuffer Y 軸方向（實測校正）

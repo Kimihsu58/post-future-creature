@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human61";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human62";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -70,11 +70,12 @@ uniform float uWing;           // 🔵蝠翼展開 0~1（human56）→ 翼區（
 uniform float uFury;           // 🟡疾走狂暴 0~1（human56）→ 全身熾黃邊光（放電感，一眼可辨）
 uniform float uMottle;         // 環境地表大尺度色斑 0/1（只給海床/紅土開 → 斑駁更寫實）
 uniform float uGlass;          // ★human60 環境玻璃釉層 0/1（只給環境群組；生物/地行獸不吃）
+uniform float uGlassK;         // ★human62 每部件玻璃權重（骨骸/枯枝較乾；預設 1）
 uniform float uFogStart;       // 距離霧起始距離（環境近起 → 景深；生物晚起 → 主體清楚）
 uniform float uFogDens;        // 距離霧密度（越大越快融進地平霾）
 uniform float uCrack;          // 逆世界乾裂地縫的餘燼微光 0/1（只開地面群組）
 uniform float uT;              // 時間（裂縫餘燼呼吸用）
-uniform float uMat;            // 材質：0=無 1=岩 2=樹皮 3=泥土 4=藤蔓 5=皮膚 6=甲殼 7=草 8=落葉 9=貝殼
+uniform float uMat;            // 材質：0=無 1=岩 2=樹皮 3=泥土 4=藤蔓 5=皮膚 6=甲殼 7=草 8=落葉 9=貝殼 10=骨骸
 uniform vec3 uTexOrg;          // 物件空間原點（紋理「黏」在物件上，移動時不游泳；0=靜態環境）
 uniform float uTexYaw;         // 物件朝向繞 Z 弧度（0 → 物件空間＝世界空間）
 
@@ -116,6 +117,7 @@ float ridge3(vec3 p) {                            // 山脊線：峰在 n=0.5 �
 
 // 各材質的「微觀地形」高度場（給法線擾動 → 光打上去有真的凹凸起伏）
 float matH(vec3 p) {
+  if (uMat > 9.5) return fbm3(p * 5.0) * 0.52 + vn(vec3(p.x * 3.2, p.y * 3.2, p.z * 15.0)) * 0.48; // 骨骸：鈣質細孔＋縱向骨紋
   if (uMat > 8.5) return fbm3(p * 5.2) * 0.55 + ridge3(vec3(p.x * 7.0, p.y * 2.0, p.z * 7.0) + 13.0) * 0.45; // 貝殼：放射肋
   if (uMat > 7.5) return fbm3(p * 7.0) * 0.62 + ridge3(vec3(p.x * 9.0, p.y * 9.0, p.z * 3.0) + 29.0) * 0.38; // 落葉：葉脈
   if (uMat > 6.5) return vn(vec3(p.x * 13.0, p.y * 13.0, p.z * 3.0)) * 0.70 + vn(p * 4.0 + 7.0) * 0.30; // 草：縱向纖維
@@ -161,7 +163,7 @@ void main() {
     float hB = matH(tp + B * e);
     // 各材質凹凸強度（樹皮溝紋最立體、岩塊碎裂次之；預設 0.16 = 舊版身體皮膚）
     float bAmp = 0.16;
-    if (uMat > 0.5 && uMat < 1.5) bAmp = 0.40;        // 岩：碎裂更深（0.32→0.40 近看更有浮雕感）
+    if (uMat > 0.5 && uMat < 1.5) bAmp = 0.34;        // ★human62：岩面凹凸收斂（0.40→0.34）→ 減少白點閃爍
     else if (uMat > 1.5 && uMat < 2.5) bAmp = 0.40;   // 樹皮：溝紋立體
     else if (uMat > 2.5 && uMat < 3.5) bAmp = 0.32;   // 泥土：團粒起伏（0.26→0.32）
     else if (uMat > 3.5 && uMat < 4.5) bAmp = 0.30;   // 藤蔓：皺皮（0.24→0.30）
@@ -169,6 +171,7 @@ void main() {
     else if (uMat > 5.5 && uMat < 6.5) bAmp = 0.42;   // 甲殼：板節立體
     else if (uMat > 6.5 && uMat < 7.5) bAmp = 0.20;   // 草：葉片縱向纖維
     else if (uMat > 7.5 && uMat < 8.5) bAmp = 0.16;   // 落葉：葉脈
+    else if (uMat > 9.5) bAmp = 0.22;                 // 骨骸：乾燥細孔（不吃濕亮）
     else if (uMat > 8.5) bAmp = 0.26;                 // 貝殼：肋紋
     N = normalize(N - (T * (hT - h0) + B * (hB - h0)) / e * uBump * bAmp * bumpFade);
   }
@@ -207,12 +210,17 @@ void main() {
       base *= (0.96 - bw * 0.5) + bw * broad;            // 明暗色塊（平均亮度恆 0.96，遠近一致）
       base *= 0.80 + 0.32 * mid;                         // ★角狀明暗層 → 近看是「岩石稜面」不是軟雲
       base = mix(base, base * vec3(1.12, 1.03, 0.88), smoothstep(0.55, 0.82, broad)); // 亮塊偏暖（石英/鏽斑）
-      base *= 1.0 - 0.74 * crack;                        // 裂縫沉暗（有深度感）
-      float speck = vn(tp * 26.0 + 61.0);                // 高頻礦物斑
-      base += vec3(0.15, 0.145, 0.13) * step(0.968, speck) * closeH;  // 雲母/石英閃點（高頻 → 快速淡出）
-      base *= 1.0 - 0.35 * step(speck, 0.030) * closeH;   // 黑色礦物斑點
+      base *= 1.0 - 0.66 * crack;                        // 裂縫沉暗（有深度感）
+      // ★human62：白雲母閃點太像雪/雜訊 → 改成少量低對比礦物脈；黑斑也收斂
+      float speck = vn(tp * 26.0 + 61.0);
+      base += vec3(0.022, 0.020, 0.018) * step(0.997, speck) * closeH;
+      base *= 1.0 - 0.22 * step(speck, 0.022) * closeH;
+      float strata = 0.5 + 0.5 * sin(tp.z * 6.5 + fbm3(tp * 0.8 + 5.0) * 5.0);
+      base *= 0.94 + 0.10 * strata;                       // 沉積層理（水平細帶）
+      float vein = smoothstep(0.90, 0.995, ridge3(vec3(tp.x * 2.0, tp.y * 2.0, tp.z * 1.0) + 37.0));
+      base = mix(base, base * vec3(1.10, 1.05, 0.96), vein * 0.24 * close); // 低對比礦脈
       float grit = vn(tp * 44.0 + 23.0);                 // ★超細顆粒（近看砂紙感）
-      base *= 0.86 + 0.30 * grit * closeH;               // ★幅度加大（0.14→0.30）→ 極近看得到砂粒
+      base *= 0.90 + 0.18 * grit * closeH;               // ★human62：收斂（0.30→0.18）→ 少一點白噪
       float rough = fbm3(tp * 7.5 + 3.0);                // ★中高頻碎石面（0.08–0.3u 碎屑 → 極近看是「碎石脆面」不是軟雲）
       base *= 0.85 + 0.30 * rough;
     } else if (uMat < 2.5) {
@@ -233,8 +241,10 @@ void main() {
       base *= 0.66 + 0.64 * clump;                       // 大小團粒（對比加大）
       // ★human59 寫實：風蝕砂紋 —— 沿單一風向拉長的脊線（近看才開，遠景避免閃爍）
       float wind = ridge3(vec3(tp.x * 3.4, tp.y * 0.85, tp.z * 3.4) + 121.0);
-      base *= 0.86 + 0.28 * wind * close;
-      base *= 0.88 + 0.26 * sand * close;                // 細砂粒（近看）
+      base *= 0.85 + 0.32 * wind * close;
+      base *= 0.87 + 0.30 * sand * close;                // 細砂粒（近看）
+      float ripple = 0.5 + 0.5 * sin(tp.x * 1.35 + tp.y * 0.35 + fbm3(tp * 0.7 + 33.0) * 4.0);
+      base *= 0.96 + 0.07 * ripple;                       // 大尺度風成波痕（不是單色平面）
       base = mix(base, base * 1.40 + vec3(0.02), step(0.905, grit) * close * 0.8);  // 礫石微亮
       // ★human59 寫實：細碎黑礫（近看地面有「雜質」而不是單色塗料）
       float darkGrit = vn(tp * 23.0 + 155.0);
@@ -245,6 +255,12 @@ void main() {
       // ★human59 寫實：凹陷（風蝕谷線）壓暗 → 地面有真的「溝壑凹感」
       float cav = ridge3(tp * 1.9 + 301.0);
       base *= 0.82 + 0.18 * smoothstep(0.20, 0.70, cav);
+      // ★human62：乾裂泥板（暗線）＋逆世界表層乾灰（深海不啟用）
+      float plate = ridge3(vec3(tp.x * 1.15, tp.y * 1.15, tp.z * 0.8) + 401.0);
+      base *= 1.0 - 0.28 * smoothstep(0.80, 0.96, plate);
+      float dryK = clamp((uTopColor.r - uTopColor.b) * 1.5, 0.0, 1.0);
+      float ashPatch = smoothstep(0.55, 0.86, fbm3(tp * 0.85 + 173.0));
+      base = mix(base, base * vec3(1.16, 1.10, 0.98), ashPatch * 0.20 * dryK);
     } else if (uMat < 4.5) {
       // ===== 藤蔓皮：深色斑塊（腐斑/苔斑）+ 細孔 =====
       float blotch = fbm3(tp * 2.8 + 27.0);
@@ -292,13 +308,23 @@ void main() {
                  smoothstep(0.55, 0.85, vein) * 0.50);
       base *= 0.86 + 0.24 * vein;
       base *= 1.0 - 0.22 * smoothstep(0.68, 0.92, blot);      // 腐斑沉暗
-    } else {
+    } else if (uMat < 9.5) {
       // ===== 貝殼/珊瑚碎屑：放射肋 + 鈣質亮斑 =====
       float band = 0.5 + 0.5 * sin(length(tp.xy) * 9.0 + fbm3(tp * 3.0 + 3.0) * 4.0);
       base *= 0.78 + 0.35 * band;
       base = mix(base, base * vec3(1.18, 1.12, 1.02),
                  smoothstep(0.60, 0.90, band) * 0.50);
       base *= 0.92 + 0.14 * vn(tp * 14.0 + 71.0);             // 鈣質顆粒
+    } else {
+      // ===== 骨骸：乾燥鈣質、細孔、土漬/骨黃（不再是紅亮塑膠管）=====
+      float calcium = fbm3(tp * 4.0 + 13.0);
+      float pore = vn(tp * 22.0 + 7.0);
+      float stain = smoothstep(0.60, 0.88, fbm3(tp * 1.7 + 41.0));
+      base *= 0.78 + 0.30 * calcium;
+      base = mix(base, base * vec3(1.10, 1.04, 0.90),
+                 smoothstep(0.55, 0.85, calcium) * 0.50);
+      base = mix(base, base * vec3(0.78, 0.70, 0.58), stain * 0.35);  // 土漬/骨黃
+      base *= 0.94 + 0.12 * pore * closeH;
     }
   }
   // 人形化皮膚（uAlien）：威可那式 —— 蒼白人膚 + 黑紅血管網 + 高頻皺褶
@@ -398,12 +424,14 @@ void main() {
     //   生物與地行獸 uGlass=0 → 六色特徵辨識完全不受影響。
     if (uGlass > 0.001) {
       float gK = 0.70;                                  // 泥土＝濕釉（保留粗糙感）
-      if (uMat > 0.5 && uMat < 1.5) gK = 1.00;          // 岩：拋光玻璃
-      else if (uMat > 1.5 && uMat < 2.5) gK = 0.84;     // 樹皮：上釉
-      else if (uMat > 3.5 && uMat < 4.5) gK = 0.92;     // 藤蔓：亮面
+      if (uMat > 0.5 && uMat < 1.5) gK = 0.72;          // 岩：濕石（不再像拋光玻璃）
+      else if (uMat > 1.5 && uMat < 2.5) gK = 0.68;     // 樹皮：微濕
+      else if (uMat > 3.5 && uMat < 4.5) gK = 0.82;     // 藤蔓：亮面
       else if (uMat > 6.5 && uMat < 7.5) gK = 0.28;     // 草：絨面（不要塑膠亮）
       else if (uMat > 7.5 && uMat < 8.5) gK = 0.40;     // 落葉：微濕
-      else if (uMat > 8.5) gK = 0.72;                   // 貝殼：鈣質微光
+      else if (uMat > 9.5) gK = 0.26;                   // 骨骸：乾燥、幾乎不上釉
+      else if (uMat > 8.5) gK = 0.62;                   // 貝殼：鈣質微光
+      gK *= uGlassK;                                    // ★human62：每部件乾濕權重（枯枝/骨骸更乾）
       float gF = pow(1.0 - abs(dot(N, V)), 2.2);        // 菲涅爾（掠射最強）
       // 反射「天空漸層」而不是單一色：平貼地面往地平線看 → 映到地平線亮帶（濕玻璃的關鍵）；
       // 俯視 → 映到較暗的天頂。逆世界暖橘、深海冷青（warmK 自動分離）。
@@ -419,19 +447,19 @@ void main() {
       col += vec3(1.00, 0.62, 0.35) * sunG * 0.30 * gK * warmK * uGlass;
       float gS = pow(max(dot(N, H1), 0.0), 130.0)
                + pow(max(dot(N, H2), 0.0), 80.0) * 0.55; // 清漆亮點（雙光源）
-      col += vec3(0.92, 0.97, 1.00) * gS * 0.75 * gK * uGlass;
+      col += vec3(0.92, 0.97, 1.00) * gS * 0.38 * gK * uGlass;   // human62：清漆亮點再收斂，減少白石斑
       col += vec3(0.45, 0.65, 0.90) * pow(fres, 1.3) * 0.16 * gK * uGlass;  // 玻璃邊緣
     }
   }
 
   // ---- 乾裂地縫的餘燼微光（只開逆世界地面 uCrack=1）：細縫透紅熱、緩慢呼吸 ----
   if (uCrack > 0.5 && uMode < 0.5) {
-    float cr = 1.0 - abs(vn(vP * 1.55 + 91.0) * 2.0 - 1.0);   // ridged noise → 細密裂縫網（頻率調高）
-    cr = smoothstep(0.93, 0.998, cr);                         // 髮絲級細縫（更細緻）
-    cr *= smoothstep(0.42, 0.62, vn(vP * 0.48 + 55.0));       // 斷續：只在部分區塊亮
+    float cr = 1.0 - abs(vn(vP * 1.15 + 91.0) * 2.0 - 1.0);   // ridged noise → 稀疏裂縫網
+    cr = smoothstep(0.955, 0.999, cr);                        // 只留少量細縫（不再滿地發光血管）
+    cr *= smoothstep(0.48, 0.70, vn(vP * 0.42 + 55.0));       // 斷續：只在部分區塊亮
     float breathe = 0.70 + 0.30 * sin(uT * 1.2 + vP.x * 0.21 + vP.y * 0.17);  // 餘燼呼吸
     float nearFade = clamp(1.0 - dist * 0.030, 0.0, 1.0);     // 只在近中景透光（遠了細線會閃）
-    col += vec3(1.0, 0.34, 0.09) * cr * breathe * nearFade * 0.34;
+    col += vec3(1.0, 0.30, 0.08) * cr * breathe * nearFade * 0.16;
   }
 
   // ---- 人形化血管：黑紅細紋微微發光（疊在着色結果上）----
@@ -466,9 +494,9 @@ void main() {
 //   ash：飄落粒子（海洋雪 / 灰燼）的基色
 // ---------------------------------------------------------------------------
 const ENV_PALETTE = {
-  sea: { bg: [4, 11, 24], glowBg: [2, 4, 9], haze: [8, 18, 34],
+  sea: { bg: [4, 11, 24], glowBg: [2, 4, 9], haze: [12, 28, 50],
          amb: [0.16, 0.16, 0.16], top: [1.0, 1.0, 1.0], ash: [150, 205, 230] },
-  up:  { bg: [9, 4, 8],  glowBg: [4, 2, 4],  haze: [26, 10, 11],
+  up:  { bg: [9, 4, 8],  glowBg: [4, 2, 4],  haze: [44, 18, 16],
          amb: [0.10, 0.07, 0.08], top: [1.0, 0.45, 0.36], ash: [155, 143, 136] },
 };
 
@@ -2972,6 +3000,11 @@ class Leviathan {
     const leavesA = mk("coverLeavesA", "up", 8, [106, 46, 28]);
     const leavesB = mk("coverLeavesB", "up", 8, [122, 82, 38]);
     const shells = mk("coverShells", "sea", 9, [126, 122, 108]);
+    // ★human62：植被/枯枝比岩石更乾，降低玻璃釉權重（不再像紅亮塑膠）
+    up.glassK = 0.45; sea.glassK = 0.45;
+    twigs.glassK = 0.25;
+    leavesA.glassK = 0.45; leavesB.glassK = 0.45;
+    shells.glassK = 0.65;
     // 碎石：三種色階、兩種環境共用（colorSea/colorUp）
     const gravel = [
       { id: "gravelA", world: true, base: [], faces: [], pos: null, normals: null,
@@ -2981,6 +3014,7 @@ class Leviathan {
       { id: "gravelC", world: true, base: [], faces: [], pos: null, normals: null,
         mat: 1, noWire: true, colorSea: [92, 94, 98], colorUp: [108, 96, 80] },
     ];
+    for (const g of gravel) g.glassK = 0.50;
 
     // ---- 乾草/海草：叢生（先抽叢中心，再在周圍長 4~7 根）----
     const tuft = (part, cx, cy, count, hMin, hMax, wMin, wMax, lean) => {
@@ -3157,7 +3191,7 @@ class Leviathan {
     let seed = 6262;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const part = { id: "bones", world: true, base: [], faces: [],
-                   pos: null, normals: null,
+                   pos: null, normals: null, mat: 10, glassK: 0.30,
                    color: null,
                    colorSea: [150, 148, 136],     // 深海：鯨落骨（蒼白）
                    colorUp: [176, 164, 142] };    // 逆世界：曬白殘骨
@@ -3778,6 +3812,7 @@ class Leviathan {
       if (this.shader) {
         this.shader.setUniform("uMat",
           part.mat != null ? part.mat : (part.world ? 0 : 5));
+        this.shader.setUniform("uGlassK", part.glassK != null ? part.glassK : 1.0);  // ★human62
         // ★human56 per-part 特徵 uniform：noChit 部件（背棘/觸手/髮）不吃甲殼/翼染，
         //   避免紫觸手被染成苔綠（群組級 uniform 會跨部件殘留 → 改每部件都設）
         this.shader.setUniform("uChitin", part.noChit ? 0 : (this._gChit || 0));
@@ -3875,14 +3910,20 @@ class Leviathan {
         ? Math.exp(-dAzS * dAzS * 9.0) * Math.exp(-(e - sunEl) * (e - sunEl) * 55.0) * 34 : 0;
       const sunCol = warmSky ? [1.0, 0.52, 0.28] : [0, 0, 0];
       const boost = 0.45 + 0.55 * (1 - Math.abs(e));  // 閃電時地平線一帶更亮
+      // ★human62：逆世界低空「塵帶」——讓天空不是單一漸層，遠景有空氣層次
+      const dust = warmSky
+        ? Math.exp(-Math.pow((e - 0.18) / 0.13, 2))
+          * (0.55 + 0.45 * Math.sin(az * 3.0 + t * 0.02)) * 9 : 0;
       const out = [0, 1, 2].map(i => cl((c[i] + gcol[i] * (band + glow)
-        + sunCol[i] * sunHalo + flAdd[i] * fl * boost) * dim));
+        + sunCol[i] * sunHalo + flAdd[i] * fl * boost
+        + (warmSky ? [0.65, 0.30, 0.18][i] * dust : 0)) * dim));
       // 深海水面微光：地平線一帶緩慢明暗波動（往上看水面光斑漂移 → 水平線不再是死平線）
       if (this.env === "sea" && t && e > -0.02 && e < 0.26) {
         const k2 = 1 - e / 0.26;
         const sh = Math.sin(az * 5 + t * 0.5) * Math.sin(az * 9 - t * 0.8)
                  * Math.sin(e * 42 + t * 0.35);
-        const g2 = sh * 8 * k2;
+        const sh2 = Math.sin(az * 13 + t * 0.7 + e * 30) * Math.cos(e * 55 - t * 0.3);
+        const g2 = (sh * 11 + sh2 * 4) * k2;
         return out.map(v => cl(v + g2));
       }
       return out;
@@ -3972,6 +4013,15 @@ class Leviathan {
           ph: rnd() * 6.28, al: 72 + rnd() * 55,
         });
       }
+      // ★human62：高空薄雲層（更高、更大、更淡）→ 天空不再是一片平漸層
+      this.highClouds = [];
+      for (let k = 0; k < 8; k++) {
+        this.highClouds.push({
+          a: rnd() * 6.28, r: 18 + rnd() * 38, z: 27 + rnd() * 16,
+          sz: 18 + rnd() * 26, spd: 0.002 + rnd() * 0.003,
+          ph: rnd() * 6.28, al: 22 + rnd() * 28,
+        });
+      }
     }
     const dim = mode === "glow" ? 0.35 : 1;
     const eye = this.camEye;
@@ -4002,6 +4052,32 @@ class Leviathan {
         const ang = (i / 10) * Math.PI * 2;
         const rr = c.sz * (0.65 + 0.35 * Math.sin(ang * 3 + c.ph));
         const cs = Math.cos(ang) * rr, sn = Math.sin(ang) * rr * 0.55; // 上下壓扁 → 雲層感
+        p.vertex(cx + rx * cs + ux * sn, cy + ry * cs + uy * sn, cz + uz * sn);
+      }
+      p.endShape();
+    }
+    // ★human62：高空薄雲（淡紅、低 alpha；只加層次，不壓過主體）
+    for (const c of this.highClouds) {
+      const a = c.a + t * c.spd;
+      const cx = Math.cos(a) * c.r, cy = Math.sin(a) * c.r;
+      const cz = c.z + Math.sin(t * 0.06 + c.ph) * 1.2;
+      let fx = eye[0] - cx, fy = eye[1] - cy, fz = eye[2] - cz;
+      const d = Math.hypot(fx, fy, fz) || 1;
+      fx /= d; fy /= d; fz /= d;
+      let rx = fy, ry = -fx;
+      const rl = Math.hypot(rx, ry) || 1e-6;
+      rx /= rl; ry /= rl;
+      const ux = ry * fz, uy = -rx * fz, uz = rx * fy - ry * fx;
+      const cr = Math.min(255, (86 + 80 * fl) * dim);
+      const cg = Math.min(255, (32 + 26 * fl) * dim);
+      const cb = Math.min(255, (28 + 20 * fl) * dim);
+      p.fill(cr, cg, cb, Math.min(90, c.al * (0.75 + 0.5 * fl)));
+      p.beginShape(p.TRIANGLE_FAN);
+      p.vertex(cx, cy, cz);
+      for (let i = 0; i <= 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const rr = c.sz * (0.70 + 0.30 * Math.sin(ang * 2 + c.ph));
+        const cs = Math.cos(ang) * rr, sn = Math.sin(ang) * rr * 0.38;
         p.vertex(cx + rx * cs + ux * sn, cy + ry * cs + uy * sn, cz + uz * sn);
       }
       p.endShape();
@@ -4067,7 +4143,7 @@ class Leviathan {
   //   貼著地形的壓扁圓盤（每圈頂點都重新貼 floorZ → 跨在沙丘斜面上也不浮空）
   //   畫在實體之後、霧團之前 → 疊在地面正確、又被霧遠遠吃掉
   // ==========================================================================
-  drawContactShadows(p, mode, walkers) {
+  drawContactShadows(p, mode, walkers, t = 0) {
     const ws = walkers ? (Array.isArray(walkers) ? walkers : [walkers]) : [];
     const dim = mode === "glow" ? 0.35 : 1;     // 純發光模式：陰影也壓淡
     const g = p.drawingContext;
@@ -4120,6 +4196,21 @@ class Leviathan {
       const off = Math.min(lift * 0.8, 4.5);
       blob(P.x + sux * off, P.y + suy * off,
            3.4 + lift * 0.34, Math.max(24, 80 - lift * 3.5));
+    }
+    // ★human62：觸手尖的接地暗斑（只畫靠近地面的梢部 → 長觸手不再像飄在空中）
+    if (this.tentacles && this.tentacleDefs && this.tentacleDefs.length) {
+      const F = this.poseFrame(t);
+      for (const d of this.tentacleDefs) {
+        const i = d.segs * 3;
+        const lx = d.path[i], ly = d.path[i + 1], lz = d.path[i + 2];
+        const wx = F.T[0] + F.R[0] * lx + F.R[1] * ly + F.R[2] * lz;
+        const wy = F.T[1] + F.R[3] * lx + F.R[4] * ly + F.R[5] * lz;
+        const wz = F.T[2] + F.R[6] * lx + F.R[7] * ly + F.R[8] * lz;
+        const h = wz - this.floorZ(wx, wy);
+        if (h > 3.0) continue;
+        const k = Math.max(0, 1 - h / 3.0);
+        blob(wx, wy, 0.35 + 0.55 * k, 85 * k);
+      }
     }
     // 地行獸：貼地小暗斑（吞食中會跟著縮小，最後消失）
     for (const w of ws) {
@@ -4281,21 +4372,22 @@ class Leviathan {
       const sw = Math.sin(t * r.sp + r.ph) * r.lean;   // 頂端搖擺
       const d = Math.hypot(r.x - eye[0], r.y - eye[1], 3 - eye[2]);
       const k = this.fogK(d);
-      // 光柱色：深海＝蒼白藍光 (170,210,255)；逆世界＝風暴縫隙暖紅光 (255,150,95)
-      const r0 = up ? 255 : 170, r1 = up ? 150 : 210, r2 = up ? 95 : 255;
+      // 光柱色：深海＝蒼白藍光；逆世界＝風暴縫隙暖紅光（human62 降低灰霧感）
+      const r0 = up ? 255 : 160, r1 = up ? 132 : 205, r2 = up ? 72 : 255;
       const cr = Math.min(255, (r0 + (fog[0] * 255 - r0) * k) * dim);
       const cg = Math.min(255, (r1 + (fog[1] * 255 - r1) * k) * dim);
       const cb = Math.min(255, (r2 + (fog[2] * 255 - r2) * k) * dim);
       const bz = up ? this.floorZ(r.x, r.y) + 0.4 : -11.5;   // 下端：up 落在起伏地面上
-      // ★7 欄水平漸層：中心亮、兩側透明 → 柔和光柱（舊版左右是硬邊矩形＝塑膠布感）
+      const flick = 0.72 + 0.28 * Math.sin(t * 0.7 + r.ph * 2.3);  // 緩慢呼吸，避免像固定灰帶
+      // ★7 欄水平漸層：中心亮、兩側透明 → 柔和光柱
       const COLS = 7;
       p.beginShape(p.TRIANGLE_STRIP);
       for (let i = 0; i < COLS; i++) {
         const u = -1 + (2 * i) / (COLS - 1);
         const f = Math.pow(Math.max(0, 1 - Math.abs(u)), 1.35);   // 水平軟邊衰減
-        p.fill(cr, cg, cb, (up ? 95 : 80) * f);               // 上端：亮（峰值比舊版高、平均差不多）
+        p.fill(cr, cg, cb, (up ? 58 : 48) * f * flick);        // 上端：柔亮（95→58，不再壓過場景）
         p.vertex(r.x + rx * (sw + u * r.w * 0.3), r.y + ry * (sw + u * r.w * 0.3), 26);
-        p.fill(cr, cg, cb, 4 * f);                            // 下端：淡出
+        p.fill(cr, cg, cb, 3 * f * flick);                     // 下端：淡出
         p.vertex(r.x + rx * (u * r.w * 0.5), r.y + ry * (u * r.w * 0.5), bz);
       }
       p.endShape();
@@ -4508,8 +4600,8 @@ class Leviathan {
       // uBump=微觀凹凸強度 uSpec=高光強度 uShine=高光銳度 uAO=假環境光遮蔽
       this.shader.setUniform("uRim", 0.22);         // 環境：螢光邊壓低
       this.shader.setUniform("uFFlip", this.fbMode ? 1.0 : 0.0);   // framebuffer 繞序修正
-      this.shader.setUniform("uBump", 1.0);         // 岩石/沙地：顆粒最重
-      this.shader.setUniform("uSpec", 0.16);        // ★human58 玻璃：乾燥表面也帶一點濕玻璃反光（0.10→0.16）
+      this.shader.setUniform("uBump", 0.88);        // ★human62：環境顆粒微收（1.0→0.88）→ 減少高頻白噪
+      this.shader.setUniform("uSpec", 0.12);        // ★human62：環境高光收斂（0.16→0.12）
       this.shader.setUniform("uShine", 20.0);       // ★human58 玻璃：高光收緊一點（10→20）
       this.shader.setUniform("uAO", 0.68);          // 環境 AO 加深（0.60→0.68）→ 石縫/側面更立體、更接地
       this.shader.setUniform("uMottle", 1.0);       // 環境：地表大尺度色斑（更寫實）
@@ -4537,9 +4629,9 @@ class Leviathan {
       this.shader.setUniform("uCrack", 0.0);        // 生物不長裂縫光
       this._gCrack = null;                          // null = drawParts 不覆寫（維持 0）
       this.shader.setUniform("uRim", 1.0);          // 生物：完整螢光
-      this.shader.setUniform("uBump", 0.32);        // ★human58 玻璃：表面更平滑（0.55→0.32）→ 反光成「整片玻璃」而非碎鑽粉塵
-      this.shader.setUniform("uSpec", 0.95);        // ★human58 玻璃：強鏡面反光（0.55→0.95）
-      this.shader.setUniform("uShine", 60.0);       // ★human58 玻璃：又小又亮的水晶亮點（28→60）
+      this.shader.setUniform("uBump", 0.28);        // ★human62：再平滑一點（0.32→0.28）→ 玻璃亮點更整片
+      this.shader.setUniform("uSpec", 0.84);        // ★human62：鏡面收斂（0.95→0.84）→ 少一點碎鑽粉塵
+      this.shader.setUniform("uShine", 52.0);       // ★human62：亮點略放大（60→52）→ 更濕潤玻璃
       this.shader.setUniform("uAO", 0.4);
       this.shader.setUniform("uTexOrg", [this.pose.x, this.pose.y, this.pose.z]);  // 皮膚紋理掛在身體框架
       this.shader.setUniform("uTexYaw", this.pose.heading);                        // → 移動/轉向時不游泳
@@ -4574,7 +4666,7 @@ class Leviathan {
     }
 
     // ====== 接地陰影：樹/巖/巨影 + 兩隻生物腳下的柔軟暗斑（讓所有東西「落地」） ======
-    if (mode !== "wire") this.drawContactShadows(p, mode, ws);
+    if (mode !== "wire") this.drawContactShadows(p, mode, ws, t);
     // ====== 深海底光：海床上緩移的散射光斑（只在深海） ======
     if (this.env === "sea" && mode !== "wire") this.drawCaustics(p, mode, t);
 
