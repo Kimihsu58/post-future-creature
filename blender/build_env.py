@@ -214,23 +214,23 @@ def build_tree(idx, far=False):
         y = math.sin(lean_a) * lean * f * f + math.cos(f * 4.1 + idx) * 0.014
         z = -0.10 + 1.10 * f                    # 底部埋 0.10、樹梢 1.0
         pts.append(Vector((x, y, z)))
-        # human63：樹幹不再像下寬上窄的胡蘿蔔 → 收斂率 60%→34%
-        r = trunk_r * (1.0 - 0.34 * f)
+        # human64：樹幹再收斂成更直的柱狀 → 收斂率 34%→24%
+        r = trunk_r * (1.0 - 0.24 * f)
         if f < 0.18:                            # 根張：基部外擴（板根）
-            r *= 1.0 + 0.90 * ((0.18 - f) / 0.18) ** 1.8
+            r *= 1.0 + 0.55 * ((0.18 - f) / 0.18) ** 1.8
         radii.append(r)
         # 根張的 6 棱波瓣只長在最下面幾環，往上快速淡出
-        lobe_amps.append(0.26 * max(0.0, (0.16 - f) / 0.16))
+        lobe_amps.append(0.20 * max(0.0, (0.16 - f) / 0.16))
     ring_tube(verts, faces, pts, radii, 8 if not far else 5,
               lobe_n=6, lobe_amps=lobe_amps, lobe_ph=idx * 0.9,
               cap_tip=True, cap_base=True)
 
     hangs = []                                  # 掛點（垂掛藤蔓從這裡垂下）
 
-    # ---- 領枝：上段分叉 2~3 條較粗的枝，讓樹冠不是尖錐形 ----
-    leaders = 2 if far else 3
+    # ---- 領枝：上段分叉 3~4 條較粗的枝，讓樹冠不是尖錐形 ----
+    leaders = 3 if far else 4
     for li in range(leaders):
-        lf = (0.60 + li * 0.11 if far else 0.58 + li * 0.095) + rnd.uniform(-0.035, 0.035)
+        lf = (0.60 + li * 0.085 if far else 0.58 + li * 0.080) + rnd.uniform(-0.035, 0.035)
         i0 = min(N - 1, max(1, int(lf * N)))
         start = pts[i0]
         r0 = radii[i0] * (0.62 if far else 0.72) * rnd.uniform(0.85, 1.10)
@@ -255,13 +255,13 @@ def build_tree(idx, far=False):
                   cap_tip=True, cap_base=False)
         hangs.append(lpts[max(1, LN // 2)])
 
-    # ---- 樹枝：向外上岔、末端下垂（枯枝尖勾）＋一層細枝 ----
-    nb = 7 if not far else 4
+    # ---- 樹枝：集中在上段（下段留乾淨樹幹）、末端下垂＋細枝 ----
+    nb = 9 if not far else 5
     for _ in range(nb):
-        bf = rnd.uniform(0.32, 0.92)
+        bf = rnd.uniform(0.42, 0.95)
         i0 = min(N - 1, int(bf * N))
         start = pts[i0]
-        r0 = radii[i0] * 0.55                   # 枝根 = 該處樹幹半徑的 55%
+        r0 = radii[i0] * 0.58                   # 枝根 = 該處樹幹半徑的 58%
         a = rnd.uniform(0, TAU)
         dx, dy = math.cos(a), math.sin(a)
         dz = rnd.uniform(0.55, 0.95)
@@ -284,7 +284,7 @@ def build_tree(idx, far=False):
         hangs.append(bpts[max(1, BN // 2)])     # 枝中段 = 掛藤點
 
         # 細枝：從枝條中段再分叉，補足樹冠的真實感
-        for _tw in range(1 if far else 2):
+        for _tw in range(2 if far else 3):
             ti = rnd.randint(1, max(1, BN - 1))
             ts = bpts[ti]
             tr = brads[ti] * rnd.uniform(0.45, 0.65)

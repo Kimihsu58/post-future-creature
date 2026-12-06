@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human63";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human64";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -4278,15 +4278,15 @@ class Leviathan {
       const camFwdA = Math.atan2(this.camTarget[1] - this.camEye[1],
                                  this.camTarget[0] - this.camEye[0]);
       const ang = camFwdA + (Math.random() - 0.5) * 1.10;
-      const rad = 30 + Math.random() * 30;
+      const rad = 26 + Math.random() * 30;
       const bx = this.forcedBolt ? this.forcedBolt.x : this.camTarget[0] + Math.cos(ang) * rad;
       const by = this.forcedBolt ? this.forcedBolt.y : this.camTarget[1] + Math.sin(ang) * rad;
-      const zTop = 17 + rnd() * 7;
+      const zTop = 15 + rnd() * 6;
       const gx = bx + (rnd() - 0.5) * 6;
       const gy = by + (rnd() - 0.5) * 6;
       const gz = this.floorZ(gx, gy) + 0.55;
       // 主通道：5 層中點位移 → 32 段；上粗下細（w0 1.0 → w1 0.62）
-      const main = this.jagPath([bx, by, zTop], [gx, gy, gz], 3.0, 5, rnd);
+      const main = this.jagPath([bx, by, zTop], [gx, gy, gz], 3.6, 5, rnd);
       const lines = [{ pts: main, w0: 1.00, w1: 0.62 }];
       // 分叉：從主幹上/中段長出，帶 1 層子分叉；不全部落地
       const addBranch = (start, dirA, len, depth, w0) => {
@@ -4299,15 +4299,15 @@ class Leviathan {
         const bp = this.jagPath(start, end, Math.max(0.55, len * 0.20), 3, rnd);
         for (const pt of bp) pt[2] = Math.max(this.floorZ(pt[0], pt[1]) + 0.30, pt[2]);
         lines.push({ pts: bp, w0, w1: w0 * 0.28 });
-        if (depth > 0 && rnd() < 0.72) {
+        if (depth > 0 && rnd() < 0.78) {
           const from = bp[1 + ((rnd() * (bp.length - 3)) | 0)];
           addBranch(from, dirA + (rnd() - 0.5) * 1.7, len * 0.56, depth - 1, w0 * 0.55);
         }
       };
-      const nb = 4 + ((rnd() * 3) | 0);
+      const nb = 5 + ((rnd() * 3) | 0);
       for (let b = 0; b < nb; b++) {
         const from = main[2 + ((rnd() * (main.length * 0.48)) | 0)];
-        addBranch(from, rnd() * Math.PI * 2, 4.5 + rnd() * 7.5, 1, 0.62 + rnd() * 0.16);
+        addBranch(from, rnd() * Math.PI * 2, 4.5 + rnd() * 7.5, 1, 0.65 + rnd() * 0.17);
       }
       this.bolt = { lines, life: 0.20, top: [bx, by, zTop], strike: [gx, gy, gz] };
     }
@@ -4318,7 +4318,7 @@ class Leviathan {
     const a = Math.min(1, fl * 1.5) * lifeK;
     if (a < 0.01) return;
     const eye = this.camEye;
-    const baseW = this.camDist * 0.0042;               // 世界寬度；再乘距離 → 螢幕寬度不因透視下寬上窄
+    const baseW = this.camDist * 0.0058;               // 世界寬度；再乘距離 → 螢幕寬度不因透視下寬上窄
     const g = p.drawingContext;
     if (g && g.depthMask) g.depthMask(false);
     shaderOff(p);
@@ -4348,11 +4348,38 @@ class Leviathan {
     };
     // 三層：藍白電暈 → 內暈 → 白熱核心（不是紅霓虹管）
     p.blendMode(p.ADD);
-    for (const line of this.bolt.lines) drawRibbon(line, [70, 95, 235], 26 * a, 4.2);
-    for (const line of this.bolt.lines) drawRibbon(line, [115, 155, 255], 42 * a, 2.3);
-    for (const line of this.bolt.lines) drawRibbon(line, [195, 215, 255], 70 * a, 1.15);
+    for (const line of this.bolt.lines) drawRibbon(line, [62, 95, 245], 34 * a, 4.8);
+    for (const line of this.bolt.lines) drawRibbon(line, [115, 160, 255], 52 * a, 2.7);
+    for (const line of this.bolt.lines) drawRibbon(line, [198, 220, 255], 82 * a, 1.35);
     p.blendMode(p.BLEND);
-    for (const line of this.bolt.lines) drawRibbon(line, [255, 253, 245], 235 * a, 0.48);
+    for (const line of this.bolt.lines) drawRibbon(line, [255, 253, 245], 238 * a, 0.62);
+    // 雲底局部冷光：讓雷電不是憑空出現的一條白線
+    const top = this.bolt.top;
+    if (top) {
+      let fx = eye[0] - top[0], fy = eye[1] - top[1], fz = eye[2] - top[2];
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      fx /= fl; fy /= fl; fz /= fl;
+      let rx = fy, ry = -fx;
+      const rl = Math.hypot(rx, ry) || 1e-6;
+      rx /= rl; ry /= rl;
+      const ux = ry * fz, uy = -rx * fz, uz = rx * fy - ry * fx;
+      p.blendMode(p.ADD);
+      // 單一 fan：中心有 alpha、邊緣 alpha=0，頂點內插成柔邊（多圈疊加會出現靶心環）
+      const R = 5.5 + 2.5 * a;
+      p.beginShape(p.TRIANGLE_FAN);
+      p.fill(135, 175, 255, 30 * a);
+      p.vertex(top[0], top[1], top[2]);
+      p.fill(135, 175, 255, 0);
+      for (let i = 0; i <= 24; i++) {
+        const th = (i / 24) * Math.PI * 2;
+        const cs = Math.cos(th) * R, sn = Math.sin(th) * R;
+        p.vertex(top[0] + rx * cs + ux * sn,
+                 top[1] + ry * cs + uy * sn,
+                 top[2] + uz * sn);
+      }
+      p.endShape();
+      p.blendMode(p.BLEND);
+    }
     if (g && g.depthMask) g.depthMask(true);
   }
 
