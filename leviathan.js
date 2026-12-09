@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human64";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human65";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -184,6 +184,7 @@ void main() {
   vec3 rim  = vec3(0.15, 0.95, 1.0);   // 電光青
   vec3 warm = vec3(1.0, 0.30, 0.52);   // 次表面暖洋紅
   vec3 base = uMaterialColor.rgb;
+  float groundWet = 0.0;                     // ★human65：逆世界濕地/鹽斑權重（供玻璃反射使用）
   // 顏色微變化：大尺度噪聲讓平面色不再死板（樹皮/沙地/皮層各自的斑駁）
   if (uMode < 0.5) base *= 0.90 + 0.20 * vn(tp * 0.55 + 13.7);
   // 環境地表斑駁（uMottle）：更大尺度的明暗 + 色相漂移 → 沙丘/紅土有大片色塊變化
@@ -261,6 +262,23 @@ void main() {
       float dryK = clamp((uTopColor.r - uTopColor.b) * 1.5, 0.0, 1.0);
       float ashPatch = smoothstep(0.55, 0.86, fbm3(tp * 0.85 + 173.0));
       base = mix(base, base * vec3(1.16, 1.10, 0.98), ashPatch * 0.20 * dryK);
+
+      // ★human65：鹽霜／乾泥大片淺斑（讓紅土不再是單一紅色地毯）
+      float salt = smoothstep(0.54, 0.82, fbm3(tp * 0.135 + 401.0))
+                 * smoothstep(0.20, 0.75, fbm3(tp * 0.52 + 77.0));
+      base = mix(base, vec3(0.47, 0.40, 0.34), salt * 0.30 * dryK);
+      base *= 1.0 - 0.16 * salt * dryK;
+
+      // ★human65：低窪濕地（after rain 的黑亮泥/薄水膜）
+      //   風化谷線 + 低頻噪聲決定水窪；只在逆世界開啟（dryK>0），深海保持原樣。
+      float basin = 1.0 - smoothstep(0.34, 0.74, ridge3(tp * 0.42 + 611.0));
+      float puddle = smoothstep(0.50, 0.74, fbm3(tp * 0.235 + 527.0))
+                   * (0.35 + 0.65 * basin) * dryK;
+      groundWet = puddle;
+      base = mix(base, base * vec3(0.50, 0.55, 0.68), puddle * 0.60);
+      // 水膜邊緣的鹽圈：濕→乾交界先析出一圈淺鹽
+      float rimSalt = smoothstep(0.38, 0.52, puddle) * (1.0 - smoothstep(0.58, 0.78, puddle));
+      base = mix(base, vec3(0.58, 0.50, 0.43), rimSalt * 0.22 * dryK);
     } else if (uMat < 4.5) {
       // ===== 藤蔓皮：深色斑塊（腐斑/苔斑）+ 細孔 =====
       float blotch = fbm3(tp * 2.8 + 27.0);
@@ -363,11 +381,23 @@ void main() {
   //   「藍特徵」從「默默變寬 26%」改成「整對翼面熾藍發光」，中距離一眼可辨
   if (uWing > 0.001) {
     float wk = smoothstep(0.7, 1.7, abs(tp.x)) * uWing;             // 只染翼區（體幹/頭不動）
-    float wVein = 0.75 + 0.45 * (0.5 + 0.5 * sin(tp.y * 5.0 + tp.x * 3.0));  // 翼脈明暗
-    vec3 wingC = vec3(0.13, 0.50, 1.00) * wVein;
-    base = mix(base, wingC, wk * 0.92);
-    rim = mix(rim, vec3(0.35, 0.75, 1.0), wk * 0.80);
-    wingGlow = wk;
+    float wGrad = smoothstep(0.75, 2.30, abs(tp.x));                // 翼根深、翼尖亮
+    float wVein = 0.72 + 0.48 * (0.5 + 0.5 * sin(tp.y * 5.0 + tp.x * 3.0));  // 翼脈明暗
+    vec3 wingDeep = vec3(0.040, 0.135, 0.350);
+    vec3 wingEdge = vec3(0.120, 0.480, 1.000);
+    vec3 wingC = mix(wingDeep, wingEdge, wGrad * 0.92) * wVein;
+    base = mix(base, wingC, wk * 0.82);
+    rim = mix(rim, vec3(0.30, 0.62, 0.95), wk * 0.74);
+    wingGlow = wk * (0.30 + 0.70 * wGrad);                          // 翼尖透光、翼根收暗
+  }
+
+  // ★human65：翼膜上的暗色血管 / 晶脈（只給生物與地行獸；六色底色不動）
+  if (uGlass < 0.5 && uMottle < 0.5) {
+    float wingMask = smoothstep(0.55, 1.25, abs(tp.x));
+    float veinN = abs(sin(tp.x * 4.6 + sin(tp.y * 2.8) * 1.8 + tp.z * 1.3));
+    float veinLine = smoothstep(0.88, 0.995, veinN) * wingMask;
+    base *= 1.0 - 0.22 * veinLine;
+    base += vec3(0.07, 0.16, 0.26) * veinLine * 0.20;
   }
 
   vec3 col;
@@ -387,7 +417,7 @@ void main() {
     col = base * (uAmb + uTopColor * (0.58 * diff + 0.20 * diffSoft) + vec3(0.40) * fill)
         + vec3(0.035, 0.060, 0.110) * fillBack * 0.45   // ★冷青紫暗面（立體層次）
         + warm * sss * 0.16
-        + rim * fres * (0.32 + 0.55 * uBio) * uRim;
+        + rim * fres * (0.20 + 0.42 * uBio) * uRim;
 
     // ---- ★human59 寫實光照：低角度暖陽（方位對應地平線餘暉）----
     //   地表/岩面出現「側向長光」，背光面落冷影 → 環境有真實的黃昏方向感；
@@ -413,8 +443,25 @@ void main() {
     // ---- ★human58 玻璃質感：菲涅爾環境反射 + 清漆鏡面點（使用者要「玻璃狀」）----
     //   ① 掠射角映出天空/霧色（像玻璃邊緣反光），② 超緊白色鏡面點（晶晶亮點）
     vec3 skyRefl = uFogColor * 0.75 + uTopColor * 0.25;
-    col += skyRefl * pow(fres, 1.6) * 0.30;
-    col += vec3(0.85, 0.95, 1.00) * pow(max(dot(N, H1), 0.0), uShine * 3.5) * 0.45 * uSpec;
+    col += skyRefl * pow(fres, 1.6) * 0.36;
+    col += vec3(0.85, 0.95, 1.00) * pow(max(dot(N, H1), 0.0), uShine * 3.5) * 0.52 * uSpec;
+
+    // ★human65 玻璃升級：日蝕的冷側光在背光邊緣形成一道薄冰藍；
+    //   另加非常低幅度的薄膜虹彩（只加在斜面上，不改變六色特徵的辨識）。
+    vec3 Lmoon = normalize(vec3(-0.55, -0.78, 0.30));
+    float moonEdge = pow(1.0 - abs(dot(N, V)), 2.0)
+                   * (0.34 + 0.66 * max(dot(N, Lmoon), 0.0));
+    col += vec3(0.24, 0.52, 0.92) * moonEdge * 0.32 * uRim;
+    // 低角度暖陽的定向邊光：只出現在朝光的一側，不再沿整圈輪廓發霓虹光
+    float sunEdge = pow(1.0 - abs(dot(N, V)), 2.0)
+                  * max(dot(N, Lsun), 0.0);
+    col += vec3(1.00, 0.48, 0.22) * sunEdge * 0.30 * uRim * sunW;
+    float irid = 0.5 + 0.5 * sin(dot(N, V) * 5.2 + tp.z * 1.7 + uT * 0.12);
+    col += mix(vec3(0.16, 0.40, 0.62), vec3(0.50, 0.34, 0.52), irid)
+         * fres * 0.085 * uRim;
+    // 低角度暖陽的濕玻璃長條反射（和冷邊光形成冷暖分離）
+    vec3 Hm = normalize(Lsun + V);
+    col += vec3(1.00, 0.68, 0.38) * pow(max(dot(N, Hm), 0.0), 86.0) * 0.30 * uSpec * sunW;
 
     // ---- ★human60 環境玻璃釉層（uGlass=1，只給環境群組）----
     //   使用者要「整體環境也加上玻璃感」：整片地貌像上了一層透明玻璃/濕釉。
@@ -440,11 +487,15 @@ void main() {
       vec3 horiz = mix(vec3(0.92, 0.48, 0.26), vec3(0.30, 0.55, 0.90), 1.0 - warmK);
       vec3 zen   = mix(vec3(0.10, 0.05, 0.055), vec3(0.015, 0.05, 0.13), 1.0 - warmK);
       vec3 reflC = mix(horiz, zen, smoothstep(0.03, 0.60, upR));
-      col += reflC * (0.045 + gF * 0.60) * gK * uGlass;  // 天空鏡面（4.5% 基礎反射＝玻璃在任何角度都微微映天）
-      // 低角度太陽在玻璃上的「長條反光」（濕玻璃地面最明顯的日光路徑；深海 warmK=0 不啟用）
+      // 濕地：把天空鏡面與低角度日路徑集中到水膜上（乾地保留原本的霧面釉光）
+      float wetGain = 1.0 + 2.6 * groundWet;
+      col += reflC * (0.045 + gF * 0.60 * wetGain) * gK * uGlass;
       vec3 Hs = normalize(Lsun + V);
       float sunG = pow(max(dot(N, Hs), 0.0), 60.0);
-      col += vec3(1.00, 0.62, 0.35) * sunG * 0.30 * gK * warmK * uGlass;
+      col += vec3(1.00, 0.62, 0.35) * sunG * (0.30 + 1.15 * groundWet) * gK * warmK * uGlass;
+      // 水膜上的冷天光長條（日蝕/風暴的冷反射，和暖色日光路徑形成雙色反光）
+      float moonG = pow(max(dot(N, normalize(vec3(-0.55, -0.78, 0.30) + V)), 0.0), 42.0);
+      col += vec3(0.36, 0.58, 0.88) * moonG * groundWet * 0.34 * gK * uGlass;
       float gS = pow(max(dot(N, H1), 0.0), 130.0)
                + pow(max(dot(N, H2), 0.0), 80.0) * 0.55; // 清漆亮點（雙光源）
       col += vec3(0.92, 0.97, 1.00) * gS * 0.38 * gK * uGlass;   // human62：清漆亮點再收斂，減少白石斑
@@ -472,6 +523,11 @@ void main() {
   // ---- 🟡熾黃狂暴邊光（human56）：全身 fresnel 熱邊＝放電感 ----
   col += vec3(1.00, 0.80, 0.15) * uFury * (0.10 + 0.90 * fres);
 
+  // ---- ★human65：枯樹/岩石的冷暖雙邊光（背光仍讀得到輪廓，不再是一團黑）----
+  if (uGlass > 0.5 && uMottle > 0.5 && (uMat < 2.5 || uMat > 8.5)) {
+    float envRim = fres * 0.34;
+    col += mix(vec3(0.95, 0.42, 0.24), vec3(0.30, 0.55, 0.88), 0.55) * envRim;
+  }
   // ---- 怪奇物語式紅色片光：閃電瞬間替所有表面加一層紅光（掠射面最亮）----
   col += vec3(1.0, 0.28, 0.20) * uFlash * (0.10 + 0.90 * fres);
 
@@ -496,13 +552,18 @@ void main() {
 const ENV_PALETTE = {
   sea: { bg: [4, 11, 24], glowBg: [2, 4, 9], haze: [12, 28, 50],
          amb: [0.16, 0.16, 0.16], top: [1.0, 1.0, 1.0], ash: [150, 205, 230] },
-  up:  { bg: [9, 4, 8],  glowBg: [4, 2, 4],  haze: [44, 18, 16],
+  up:  { bg: [9, 4, 8],  glowBg: [4, 2, 4],  haze: [48, 20, 17],
          amb: [0.10, 0.07, 0.08], top: [1.0, 0.45, 0.36], ash: [155, 143, 136] },
 };
 
 // ★human61：低角度暖陽方向（世界空間，指向太陽）。必須跟 shader 裡的 Lsun 同步；
 //   投影陰影 / 天空太陽盤 / 玻璃反光都吃同一個方向 → 光影不會各說各話。
 const SUN_DIR = { x: 0.78, y: -0.42, z: 0.26 };
+
+// ★human65：畫面正前方的「日蝕」——不是第二顆太陽，是壓在風暴裡的黑日。
+//   方位刻意選在預設鏡頭的正前方（yaw≈1.05 → 看向 az≈-2.09），
+//   低仰角 0.21（約 12°）讓它被遠山與雲帶切過，形成展覽式的主視覺。
+const ECLIPSE = { az: -2.08, el: 0.21, r: 132, body: 10.5 };
 
 // 某環境目前的背景/霧色（0~255）；閃電 flash(0~1) 會把它瞬間紅移
 function envFogRGB(envName, glow, flash) {
@@ -641,6 +702,7 @@ class Leviathan {
 
     this.shader = null;   // 由 sketch.js 建好後掛上來
     this.fbMode = false;  // true = 正畫進 framebuffer（繞序會反 → shader 內 gl_FrontFacing 判斷要對調）
+    this.postSky = false;       // ★human65：後製天空層啟用時，關掉舊的幾何日蝕/雲/光柱
     this.camEye = [10, 8, 6];   // 攝影機世界座標（每幀由 applyCamera 更新）
     this.camTarget = [0, 0, -3.9];   // 相機看著的點（海雪公告牌用）
     this.camDist = 9.5;        // 攝影機到目標的距離（線寬換算用）
@@ -2191,7 +2253,7 @@ class Leviathan {
   buildTentacles() {
     const part = { id: "tentacles", world: false, base: [], faces: [],
                    pos: null, normals: null, wpos: null, wnorm: null,
-                   noChit: true, color: [140, 96, 156] };   // 紫灰，跟腹膜同色系（★不吃甲殼/翼染）
+                   noChit: true, mat: 5, color: [140, 96, 156] };   // 紫灰，跟腹膜同色系（★不吃甲殼/翼染）
     this.tentacleDefs = [];
     let seed = 2026;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -2252,7 +2314,7 @@ class Leviathan {
   buildBackTents() {
     const part = { id: "backTents", world: false, base: [], faces: [],
                    pos: null, normals: null, wpos: null, wnorm: null,
-                   noChit: true, color: [178, 132, 148] };     // 淡紫膚色（★不吃甲殼/翼染 → 保持紫）
+                   noChit: true, mat: 5, color: [178, 132, 148] };     // 淡紫膚色（★不吃甲殼/翼染 → 保持紫）
     this.backTentDefs = [];
     let seed = 517;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -3876,8 +3938,8 @@ class Leviathan {
     const R = 150;
     const fog = envFogRGB(this.env, mode === "glow", fl);
     const dim = mode === "glow" ? 0.30 : 1;            // 純發光模式：天空壓暗
-    const zen = this.env === "up" ? [6, 4, 10] : [2, 8, 20];    // 天頂
-    const hor = this.env === "up" ? [66, 20, 18] : [13, 46, 88]; // 地平線（亮帶拉強 → 天空有戲劇感）
+    const zen = this.env === "up" ? [4, 6, 17] : [2, 8, 20];    // 天頂：帶冷靛藍，和紅土/日蝕暖金拉開
+    const hor = this.env === "up" ? [82, 25, 21] : [13, 46, 88]; // 地平線（亮帶拉強 → 天空有戲劇感）
     const flAdd = this.env === "up" ? [60, 14, 10] : [24, 34, 46]; // 閃電增亮色
     const cl = v => (v > 255 ? 255 : v < 0 ? 0 : v);
     // ★human61：太陽方位/仰角（跟 SUN_DIR 同一個方向 → 天空亮斑對得上主光）
@@ -3952,6 +4014,117 @@ class Leviathan {
   }
 
   // ==========================================================================
+  // ★human65：風暴裡的黑日（日蝕）＋冷光冠冕
+  //   畫在天空穹頂之後、雲層之前；不寫深度 → 後面的山脊/枯樹會正確遮住它。
+  //   黑日不是第二個光源，而是構圖上的「洞口」：邊緣暖金、外冠冷青，
+  //   和紅土/藍玻璃生物形成互補色的三角。
+  // ==========================================================================
+  drawEclipse(p, mode, t = 0) {
+    if (this.env !== "up" || mode === "wire") return;
+    const eye = this.camEye;
+    const R = ECLIPSE.r;
+    const ce = Math.sqrt(Math.max(0, 1 - ECLIPSE.el * ECLIPSE.el));
+    const cx = Math.cos(ECLIPSE.az) * ce * R;
+    const cy = Math.sin(ECLIPSE.az) * ce * R;
+    const cz = ECLIPSE.el * R;
+    let fx = eye[0] - cx, fy = eye[1] - cy, fz = eye[2] - cz;
+    const fl = Math.hypot(fx, fy, fz) || 1;
+    fx /= fl; fy /= fl; fz /= fl;
+    let rx = fy, ry = -fx;
+    const rl = Math.hypot(rx, ry) || 1e-6;
+    rx /= rl; ry /= rl;
+    const ux = ry * fz, uy = -rx * fz, uz = rx * fy - ry * fx;
+    const body = ECLIPSE.body * (0.985 + 0.015 * Math.sin(t * 0.19));
+    const dim = mode === "glow" ? 0.35 : 1;
+    const pulse = 0.93 + 0.07 * Math.sin(t * 0.31 + 1.2);
+    const g = p.drawingContext;
+    if (g && g.depthMask) g.depthMask(false);
+    shaderOff(p); p.noStroke();
+
+    // ★human65 修正：p5 WEBGL 的立即模式對「同平面、半透明、逐頂點 alpha」的
+    //   大面積扇形會出現 Moiré/風車紋。這裡全部改成「定色同心圓 + 深度錯位」：
+    //   每一層都是常數 alpha，沒有任何逐頂點漸層，靠層數堆出柔邊。
+    const disc = (off, rad, cr, cg, cb, a, blend) => {
+      const X = cx + fx * off, Y = cy + fy * off, Z = cz + fz * off;
+      p.blendMode(blend);
+      p.fill(cr, cg, cb, a * dim);
+      p.beginShape(p.TRIANGLES);
+      for (let i = 0; i < 56; i++) {
+        const a0 = (i / 56) * Math.PI * 2, a1 = ((i + 1) / 56) * Math.PI * 2;
+        p.vertex(X, Y, Z);
+        p.vertex(X + rx * Math.cos(a0) * rad + ux * Math.sin(a0) * rad,
+                 Y + ry * Math.cos(a0) * rad + uy * Math.sin(a0) * rad,
+                 Z + uz * Math.sin(a0) * rad);
+        p.vertex(X + rx * Math.cos(a1) * rad + ux * Math.sin(a1) * rad,
+                 Y + ry * Math.cos(a1) * rad + uy * Math.sin(a1) * rad,
+                 Z + uz * Math.sin(a1) * rad);
+      }
+      p.endShape();
+    };
+
+    // 外冠：30 層同心圓，半徑越大 alpha 越低 → 柔和冷光；每層往後錯開 0.18
+    const GLOW_N = 24;
+    for (let i = GLOW_N - 1; i >= 0; i--) {
+      const k = i / (GLOW_N - 1);                    // 0 內圈、1 外圈
+      const rad = body * (1.02 + 1.35 * Math.pow(k, 1.6));
+      const warm = 1.0 - k;
+      const cr = 110 + 138 * warm, cg = 150 + 8 * warm, cb = 205 - 110 * warm;
+      const a = (0.55 + 1.65 * warm) * pulse;
+      disc(-0.2 - i * 0.16, rad, cr, cg, cb, a, p.ADD);
+    }
+
+    // 黑日本體：常數不透明色（避免任何 alpha 漸層）
+    disc(0, body, 4, 3, 7, 255, p.BLEND);
+    disc(0.12, body * 0.985, 9, 5, 9, 78, p.BLEND);   // 極淡的內盤，讓黑不是死黑
+
+    // 金色細環：用固定色 annular quad，不用逐頂點 alpha
+    const ring = (off, rIn, rOut, cr, cg, cb, a, blend) => {
+      const X = cx + fx * off, Y = cy + fy * off, Z = cz + fz * off;
+      p.blendMode(blend);
+      p.fill(cr, cg, cb, a * dim);
+      p.beginShape(p.TRIANGLES);
+      for (let i = 0; i < 72; i++) {
+        const a0 = (i / 72) * Math.PI * 2, a1 = ((i + 1) / 72) * Math.PI * 2;
+        const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+        const v = (cc, ss, rr) => p.vertex(
+          X + rx * cc * rr + ux * ss * rr,
+          Y + ry * cc * rr + uy * ss * rr,
+          Z + uz * ss * rr);
+        v(c0, s0, rIn); v(c0, s0, rOut); v(c1, s1, rOut);
+        v(c0, s0, rIn); v(c1, s1, rOut); v(c1, s1, rIn);
+      }
+      p.endShape();
+    };
+    ring(0.35, body * 1.000, body * 1.052, 255, 206, 158, 34, p.ADD);
+    ring(0.48, body * 1.010, body * 1.030, 255, 232, 196, 92, p.ADD);
+    ring(0.60, body * 0.988, body * 1.006, 255, 246, 220, 52, p.ADD);
+
+    // 鑽石光：幾層常數圓盤
+    const da = -0.62, dcs = Math.cos(da), dsn = Math.sin(da);
+    const dx = cx + rx * dcs * body + ux * dsn * body;
+    const dy = cy + ry * dcs * body + uy * dsn * body;
+    const dz = cz + uz * dsn * body;
+    for (let i = 0; i < 7; i++) {
+      const rr = body * (0.055 + i * 0.026);
+      p.blendMode(p.ADD); p.fill(255, 220, 168, (46 - i * 6) * dim);
+      p.beginShape(p.TRIANGLES);
+      for (let j = 0; j < 24; j++) {
+        const a0 = (j / 24) * Math.PI * 2, a1 = ((j + 1) / 24) * Math.PI * 2;
+        p.vertex(dx, dy, dz);
+        p.vertex(dx + rx * Math.cos(a0) * rr + ux * Math.sin(a0) * rr,
+                 dy + ry * Math.cos(a0) * rr + uy * Math.sin(a0) * rr,
+                 dz + uz * Math.sin(a0) * rr);
+        p.vertex(dx + rx * Math.cos(a1) * rr + ux * Math.sin(a1) * rr,
+                 dy + ry * Math.cos(a1) * rr + uy * Math.sin(a1) * rr,
+                 dz + uz * Math.sin(a1) * rr);
+      }
+      p.endShape();
+    }
+    p.blendMode(p.BLEND);
+    if (g && g.depthMask) g.depthMask(true);
+  }
+
+  // ==========================================================================
   // ★human61：天空太陽盤（低角度暖陽）＋大氣暈
   //   位置 = SUN_DIR × 142（跟 shader 主光、投影陰影、玻璃反光同一方向）
   //   畫在天空穹頂之後、雲層之前 → 雲會蓋住太陽（正確的遮擋層次）
@@ -4006,20 +4179,76 @@ class Leviathan {
       let seed = 909;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       this.clouds = [];
-      for (let k = 0; k < 14; k++) {
+      // ★human65：把雲從「一顆圓餅」改成「一團多球」的風暴積雲。
+      //   每朵 3~5 個 billboard 軟球，重疊成有厚度、有暗底的雲團；
+      //   低層靠近地平線，高層拉出風暴的垂直尺度。
+      for (let k = 0; k < 18; k++) {
+        const a = rnd() * 6.28;
+        const r = 18 + rnd() * 46;
+        const z = 8 + rnd() * 15;
+        const sz = 11 + rnd() * 15;
+        const puffs = [];
+        const np = 4 + ((rnd() * 4) | 0);
+        for (let j = 0; j < np; j++) {
+          puffs.push({
+            dx: (rnd() - 0.5) * sz * 1.55,
+            dy: (rnd() - 0.5) * sz * 0.78,
+            dz: (rnd() - 0.5) * sz * 0.36,
+            rr: sz * (0.26 + rnd() * 0.42),
+            al: 0.52 + rnd() * 0.44,
+            ph: rnd() * 6.28,
+          });
+        }
         this.clouds.push({
-          a: rnd() * 6.28, r: 8 + rnd() * 34, z: 9 + rnd() * 14,
-          sz: 10 + rnd() * 16, spd: 0.004 + rnd() * 0.006,
-          ph: rnd() * 6.28, al: 72 + rnd() * 55,
+          a, r, z, sz, spd: 0.003 + rnd() * 0.006,
+          ph: rnd() * 6.28, al: 58 + rnd() * 50, puffs,
+          lit: rnd(),
         });
       }
-      // ★human62：高空薄雲層（更高、更大、更淡）→ 天空不再是一片平漸層
+      // ★human65：固定雲帶 —— 隨機雲很容易全部落在鏡頭外或山後。
+      //   在預設視角的正前方（az≈-2.09）掛幾團低層風暴雲，讓天空有可讀的形狀；
+      //   其中一團刻意壓在黑日下緣，形成「黑日從雲裡升起」的構圖。
+      const bank = (a, r, z, sz, al, np = 5) => {
+        const puffs = [];
+        for (let j = 0; j < np; j++) {
+          puffs.push({
+            dx: (rnd() - 0.5) * sz * 1.70,
+            dy: (rnd() - 0.5) * sz * 0.92,
+            dz: (rnd() - 0.5) * sz * 0.40,
+            rr: sz * (0.20 + rnd() * 0.42),
+            al: 0.58 + rnd() * 0.42,
+            ph: rnd() * 6.28,
+          });
+        }
+        this.clouds.push({
+          a, r, z, sz, spd: 0.0012 + rnd() * 0.0018,
+          ph: rnd() * 6.28, al, puffs, lit: rnd(),
+        });
+      };
+      bank(ECLIPSE.az + 0.04, 88, 12.0, 19, 76, 10);   // 黑日下緣的雲帶
+      bank(ECLIPSE.az - 0.25, 70, 16.0, 21, 68, 9);    // 右側大團
+      bank(ECLIPSE.az + 0.34, 54, 14.0, 17, 62, 8);    // 左側小團
+      bank(-2.62, 62, 12.5, 20, 66, 9);                // 左地平線
+      bank(2.10, 74, 15.0, 22, 60, 8);                 // 右地平線（鏡頭轉向時有戲）
+
+      // 兩三片固定薄幕：刻意掛在日蝕方位，讓黑日被雲帶切過（不是一顆貼紙）
+      this.veils = [];
+      for (let k = 0; k < 3; k++) {
+        this.veils.push({
+          a: ECLIPSE.az + (k - 1) * 0.105 + (rnd() - 0.5) * 0.035,
+          r: 62 + k * 8 + rnd() * 5,
+          z: 13 + rnd() * 7,
+          sz: 14 + rnd() * 10, al: 12 + rnd() * 12,
+          ph: rnd() * 6.28, spd: 0.0015 + rnd() * 0.002,
+        });
+      }
+      // 高空薄雲（更高、更大、更淡）→ 天空有第二層尺度
       this.highClouds = [];
-      for (let k = 0; k < 8; k++) {
+      for (let k = 0; k < 10; k++) {
         this.highClouds.push({
-          a: rnd() * 6.28, r: 18 + rnd() * 38, z: 27 + rnd() * 16,
-          sz: 18 + rnd() * 26, spd: 0.002 + rnd() * 0.003,
-          ph: rnd() * 6.28, al: 22 + rnd() * 28,
+          a: rnd() * 6.28, r: 20 + rnd() * 40, z: 28 + rnd() * 16,
+          sz: 22 + rnd() * 30, spd: 0.0015 + rnd() * 0.003,
+          ph: rnd() * 6.28, al: 18 + rnd() * 30,
         });
       }
     }
@@ -4029,59 +4258,106 @@ class Leviathan {
     if (g && g.depthMask) g.depthMask(false);
     shaderOff(p);
     p.noStroke();
-    for (const c of this.clouds) {
-      const a = c.a + t * c.spd;                      // 慢速環繞漂移
-      const cx = Math.cos(a) * c.r, cy = Math.sin(a) * c.r;
-      const cz = c.z + Math.sin(t * 0.1 + c.ph) * 0.8;
-      // 公告牌基底（同霧團算法）→ 從任何角度看都是「一坨雲」，不會變成一條薄片
-      let fx = eye[0] - cx, fy = eye[1] - cy, fz = eye[2] - cz;
-      const d = Math.hypot(fx, fy, fz) || 1;
-      fx /= d; fy /= d; fz /= d;
-      let rx = fy, ry = -fx;                          // cross(法線, 世界上方 z)
-      const rl = Math.hypot(rx, ry) || 1e-6;
-      rx /= rl; ry /= rl;
-      const ux = ry * fz, uy = -rx * fz, uz = rx * fy - ry * fx;
-      // 底色暗紅；閃電瞬間整朵被照亮（亮度與透明度一起拉高）
-      const cr = Math.min(255, (44 + 95 * fl) * dim);
-      const cg = Math.min(255, (18 + 28 * fl) * dim);
-      const cb = Math.min(255, (19 + 20 * fl) * dim);
-      p.fill(cr, cg, cb, Math.min(155, c.al * (0.85 + 0.6 * fl)));
-      p.beginShape(p.TRIANGLE_FAN);
-      p.vertex(cx, cy, cz);                           // 雲朵中心
-      for (let i = 0; i <= 10; i++) {                 // 邊緣不規則 → 像雲不像圓餅
-        const ang = (i / 10) * Math.PI * 2;
-        const rr = c.sz * (0.65 + 0.35 * Math.sin(ang * 3 + c.ph));
-        const cs = Math.cos(ang) * rr, sn = Math.sin(ang) * rr * 0.55; // 上下壓扁 → 雲層感
-        p.vertex(cx + rx * cs + ux * sn, cy + ry * cs + uy * sn, cz + uz * sn);
-      }
-      p.endShape();
-    }
-    // ★human62：高空薄雲（淡紅、低 alpha；只加層次，不壓過主體）
-    for (const c of this.highClouds) {
-      const a = c.a + t * c.spd;
-      const cx = Math.cos(a) * c.r, cy = Math.sin(a) * c.r;
-      const cz = c.z + Math.sin(t * 0.06 + c.ph) * 1.2;
+
+    const basis = (cx, cy, cz) => {
       let fx = eye[0] - cx, fy = eye[1] - cy, fz = eye[2] - cz;
       const d = Math.hypot(fx, fy, fz) || 1;
       fx /= d; fy /= d; fz /= d;
       let rx = fy, ry = -fx;
       const rl = Math.hypot(rx, ry) || 1e-6;
       rx /= rl; ry /= rl;
-      const ux = ry * fz, uy = -rx * fz, uz = rx * fy - ry * fx;
-      const cr = Math.min(255, (86 + 80 * fl) * dim);
-      const cg = Math.min(255, (32 + 26 * fl) * dim);
-      const cb = Math.min(255, (28 + 20 * fl) * dim);
-      p.fill(cr, cg, cb, Math.min(90, c.al * (0.75 + 0.5 * fl)));
-      p.beginShape(p.TRIANGLE_FAN);
-      p.vertex(cx, cy, cz);
-      for (let i = 0; i <= 12; i++) {
-        const ang = (i / 12) * Math.PI * 2;
-        const rr = c.sz * (0.70 + 0.30 * Math.sin(ang * 2 + c.ph));
-        const cs = Math.cos(ang) * rr, sn = Math.sin(ang) * rr * 0.38;
-        p.vertex(cx + rx * cs + ux * sn, cy + ry * cs + uy * sn, cz + uz * sn);
+      return [rx, ry, ry * fz, -rx * fz, rx * fy - ry * fx];
+    };
+    // 一個柔邊、壓扁的 billboard 雲球；中心 alpha → 邊緣 0
+    const puff = (cx, cy, cz, rr, cr, cg, cb, al, seg = 16, squash = 0.56) => {
+      const [rx, ry, ux, uy, uz] = basis(cx, cy, cz);
+      // 用 12 層「常數色同心橢圓」堆出柔邊；不用逐頂點 alpha（避免 p5 的大面積接縫）
+      const N = 12;
+      for (let j = 0; j < N; j++) {
+        const t = j / (N - 1);                         // 0 外圈、1 內圈
+        const layerR = rr * (1.0 - 0.68 * t);
+        const layerA = al * (0.10 + 0.90 * t) / N * 1.55;
+        if (layerA < 0.3) continue;
+        p.fill(cr, cg, cb, Math.min(160, layerA));
+        p.beginShape(p.TRIANGLES);
+        for (let i = 0; i < seg; i++) {
+          const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
+          const r0 = layerR * (0.92 + 0.08 * Math.sin(a0 * 3 + 1.7));
+          const r1 = layerR * (0.92 + 0.08 * Math.sin(a1 * 3 + 1.7));
+          const c0 = Math.cos(a0) * r0, s0 = Math.sin(a0) * r0 * squash;
+          const c1 = Math.cos(a1) * r1, s1 = Math.sin(a1) * r1 * squash;
+          p.vertex(cx, cy, cz);
+          p.vertex(cx + rx * c0 + ux * s0, cy + ry * c0 + uy * s0, cz + uz * s0);
+          p.vertex(cx + rx * c1 + ux * s1, cy + ry * c1 + uy * s1, cz + uz * s1);
+        }
+        p.endShape();
       }
-      p.endShape();
+    };
+
+    // ---- 高空薄雲（先畫遠的，低層雲再壓上來）----
+    p.blendMode(p.BLEND);
+    for (const c of this.highClouds) {
+      const a = c.a + t * c.spd;
+      const cx = Math.cos(a) * c.r, cy = Math.sin(a) * c.r;
+      const cz = c.z + Math.sin(t * 0.06 + c.ph) * 1.3;
+      const cr = Math.min(255, (78 + 120 * fl) * dim);
+      const cg = Math.min(255, (34 + 78 * fl) * dim);
+      const cb = Math.min(255, (34 + 96 * fl) * dim);
+      puff(cx, cy, cz, c.sz, cr, cg, cb,
+           Math.min(70, c.al * (0.70 + 0.55 * fl)), 14, 0.28);
     }
+
+    // ---- 低層風暴積雲：暗底（暗紅/炭黑）----
+    for (const c of this.clouds) {
+      const a = c.a + t * c.spd;
+      const cx0 = Math.cos(a) * c.r, cy0 = Math.sin(a) * c.r;
+      const cz0 = c.z + Math.sin(t * 0.10 + c.ph) * 0.9;
+      const [rx, ry, ux, uy, uz] = basis(cx0, cy0, cz0);
+      const cr = Math.min(255, (27 + 200 * fl) * dim);
+      const cg = Math.min(255, (12 + 178 * fl) * dim);
+      const cb = Math.min(255, (16 + 184 * fl) * dim);
+      for (const q of c.puffs) {
+        const wob = 0.10 * Math.sin(t * 0.22 + q.ph);
+        const px = cx0 + rx * (q.dx + wob * q.rr) + ux * q.dy;
+        const py = cy0 + ry * (q.dx + wob * q.rr) + uy * q.dy;
+        const pz = cz0 + q.dz + uz * q.dy;
+        puff(px, py, pz, q.rr, cr, cg, cb,
+             Math.min(125, c.al * q.al * (0.72 + 0.55 * fl)), 16, 0.58);
+      }
+    }
+
+    // ---- 日蝕前的薄幕：稍微壓暗黑日邊緣，讓它像被大氣/雲切過 ----
+    for (const v of this.veils) {
+      const a = v.a + t * v.spd;
+      const cx = Math.cos(a) * v.r, cy = Math.sin(a) * v.r;
+      const cz = v.z + Math.sin(t * 0.08 + v.ph) * 1.2;
+      const dark = Math.min(255, (18 + 40 * fl) * dim);
+      puff(cx, cy, cz, v.sz, dark, dark * 0.55, dark * 0.62,
+           Math.min(55, v.al * (0.75 + 0.5 * fl)), 18, 0.22);
+    }
+
+    // ---- 被日蝕/閃電照亮的雲緣：加色的小內暈（不改變雲的剪影，只提亮受光面）----
+    p.blendMode(p.ADD);
+    for (const c of this.clouds) {
+      const a = c.a + t * c.spd;
+      const cx0 = Math.cos(a) * c.r, cy0 = Math.sin(a) * c.r;
+      const cz0 = c.z + Math.sin(t * 0.10 + c.ph) * 0.9;
+      for (const q of c.puffs) {
+        const litA = (11 + 20 * fl + 5 * Math.sin(t * 0.4 + q.ph)) * dim;
+        if (litA <= 1) continue;
+        const cr = Math.min(255, (220 + 35 * fl) * dim);
+        const cg = Math.min(255, (124 + 80 * fl) * dim);
+        const cb = Math.min(255, (88 + 118 * fl) * dim);
+        const px = cx0 + q.dx * 0.82;
+        const py = cy0 + q.dy * 0.82;
+        const pz = cz0 + q.dz * 0.82 + 0.60;
+        puff(px, py, pz, q.rr * 0.58, cr, cg, cb, litA, 12, 0.52);
+        // 受光面的小突起：讓雲團有「花椰菜」顆粒，而不是一整塊柔邊貼紙
+        puff(px + q.rr * 0.16, py + q.rr * 0.34, pz + q.rr * 0.10,
+             q.rr * 0.30, 255, 166, 112, litA * 0.85, 10, 0.46);
+      }
+    }
+    p.blendMode(p.BLEND);
     if (g && g.depthMask) g.depthMask(true);
   }
 
@@ -4103,7 +4379,7 @@ class Leviathan {
       }
     }
     const eye = this.camEye;
-    const hz = envHazeRGB(this.env, mode === "glow", fl);   // 霧目標 = 地平霾（比 bg 亮才有「團」）
+    const hz = envHazeRGB(this.env, mode === "glow", fl);
     const dim = mode === "glow" ? 0.5 : 1;
     const mr = Math.min(255, hz[0] * 1.35 * dim),
           mg = Math.min(255, hz[1] * 1.35 * dim),
@@ -4115,26 +4391,80 @@ class Leviathan {
     for (const m of this.mists) {
       const mx = m.x + Math.sin(t * 0.05 + m.ph) * 2.5;
       const my = m.y + Math.cos(t * 0.04 + m.ph * 1.7) * 2.5;
-      // 公告牌基底（算法同海洋雪）：法線 = 霧團 → 攝影機
       let fx = eye[0] - mx, fy = eye[1] - my, fz = eye[2] - m.z;
       const d = Math.hypot(fx, fy, fz) || 1;
       fx /= d; fy /= d; fz /= d;
-      let rx = fy, ry = -fx;                          // cross(法線, 世界上方 z)
+      let rx = fy, ry = -fx;
       const rl = Math.hypot(rx, ry) || 1e-6;
       rx /= rl; ry /= rl;
       const ux = ry * fz, uy = -rx * fz, uz = rx * fy - ry * fx;
-      p.beginShape(p.TRIANGLE_FAN);
-      p.fill(mr, mg, mb, m.al);                       // 中心濃
-      p.vertex(mx, my, m.z);
-      p.fill(mr, mg, mb, 0);                          // 邊緣 0 → 徑向淡出（軟霧團）
-      for (let i = 0; i <= 20; i++) {
-        const a = (i / 20) * Math.PI * 2;
-        const rad = m.r * (0.8 + 0.2 * Math.sin(a * 3 + m.ph));  // 邊緣不規則
-        const cs = Math.cos(a) * rad, sn = Math.sin(a) * rad * 0.6; // 壓扁 → 貼地
-        p.vertex(mx + rx * cs + ux * sn, my + ry * cs + uy * sn, m.z + uz * sn);
+      // 定色同心層 → 沒有逐頂點 alpha 的大面積接縫；霧團邊緣不再出現蕾絲圈
+      const N = 10;
+      for (let j = 0; j < N; j++) {
+        const k = j / (N - 1);
+        const rad = m.r * (1.0 - 0.64 * k);
+        const a = m.al * (0.08 + 0.92 * k) / N * 1.65;
+        if (a < 0.4) continue;
+        p.beginShape(p.TRIANGLES);
+        p.fill(mr, mg, mb, a);
+        for (let i = 0; i < 18; i++) {
+          const a0 = (i / 18) * Math.PI * 2, a1 = ((i + 1) / 18) * Math.PI * 2;
+          const r0 = rad * (0.8 + 0.2 * Math.sin(a0 * 3 + m.ph));
+          const r1 = rad * (0.8 + 0.2 * Math.sin(a1 * 3 + m.ph));
+          const c0 = Math.cos(a0) * r0, s0 = Math.sin(a0) * r0 * 0.60;
+          const c1 = Math.cos(a1) * r1, s1 = Math.sin(a1) * r1 * 0.60;
+          p.vertex(mx, my, m.z);
+          p.vertex(mx + rx * c0 + ux * s0, my + ry * c0 + uy * s0, m.z + uz * s0);
+          p.vertex(mx + rx * c1 + ux * s1, my + ry * c1 + uy * s1, m.z + uz * s1);
+        }
+        p.endShape();
+      }
+    }
+    if (g && g.depthMask) g.depthMask(true);
+  }
+
+  // ==========================================================================
+  // ★human65：生物背光暈 —— 讓巨大薄翼從紅土背景浮起來，而不是貼紙
+  //   定色同心圓 + 加色混合；畫在實體前，所以只會在輪廓外留下冷光。
+  // ==========================================================================
+  drawAura(p, t) {
+    const P = this.pose, eye = this.camEye;
+    const cx = P.x, cy = P.y, cz = P.z + 0.15;
+    let fx = eye[0] - cx, fy = eye[1] - cy, fz = eye[2] - cz;
+    const fl = Math.hypot(fx, fy, fz) || 1;
+    fx /= fl; fy /= fl; fz /= fl;
+    let rx = fy, ry = -fx;
+    const rl = Math.hypot(rx, ry) || 1e-6;
+    rx /= rl; ry /= rl;
+    const ux = ry * fz, uy = -rx * fz, uz = rx * fy - ry * fx;
+    const g = p.drawingContext;
+    if (g && g.depthMask) g.depthMask(false);
+    shaderOff(p);
+    p.noStroke();
+    p.blendMode(p.ADD);
+    const N = 22;
+    for (let i = N - 1; i >= 0; i--) {
+      const k = i / (N - 1);                         // 0 內圈、1 外圈
+      const rad = 3.0 + 5.2 * k;
+      const a = (0.9 + 2.1 * (1.0 - k)) * (0.94 + 0.06 * Math.sin(t * 0.23));
+      const cr = 24 + 22 * (1.0 - k), cg = 62 + 26 * (1.0 - k), cb = 118 + 34 * (1.0 - k);
+      // 每層稍微挪向鏡頭，避免同平面的 alpha 疊出接縫
+      const X = cx + fx * (k * 0.25), Y = cy + fy * (k * 0.25), Z = cz + fz * (k * 0.25);
+      p.fill(cr, cg, cb, a);
+      p.beginShape(p.TRIANGLES);
+      for (let j = 0; j < 40; j++) {
+        const a0 = (j / 40) * Math.PI * 2, a1 = ((j + 1) / 40) * Math.PI * 2;
+        p.vertex(X, Y, Z);
+        p.vertex(X + rx * Math.cos(a0) * rad + ux * Math.sin(a0) * rad * 0.84,
+                 Y + ry * Math.cos(a0) * rad + uy * Math.sin(a0) * rad * 0.84,
+                 Z + uz * Math.sin(a0) * rad * 0.84);
+        p.vertex(X + rx * Math.cos(a1) * rad + ux * Math.sin(a1) * rad * 0.84,
+                 Y + ry * Math.cos(a1) * rad + uy * Math.sin(a1) * rad * 0.84,
+                 Z + uz * Math.sin(a1) * rad * 0.84);
       }
       p.endShape();
     }
+    p.blendMode(p.BLEND);
     if (g && g.depthMask) g.depthMask(true);
   }
 
@@ -4653,8 +4983,9 @@ class Leviathan {
 
     // ====== 天空穹頂 + 高空雲層（最底層；雲用 depthMask 關深度 → 實體能蓋住雲） ======
     this.drawSky(p, mode, fl, t);
+    if (this.env === "up" && mode !== "wire" && !this.postSky) this.drawEclipse(p, mode, t);
     if (this.env === "up" && mode !== "wire") this.drawSun(p, mode);
-    if (this.env === "up" && mode !== "wire") this.drawClouds(p, mode, t, fl);
+    if (this.env === "up" && mode !== "wire" && !this.postSky) this.drawClouds(p, mode, t, fl);
 
     // ====== 閃電實體：打閃瞬間劈落的折線電光（疊在天空/雲上，被實體蓋住） ======
     if (this.env === "up" && mode !== "wire") this.drawBolt(p, mode, fl);
@@ -4717,13 +5048,15 @@ class Leviathan {
       this._gFogStart = 9.0; this._gFogDens = 0.035;
       this.shader.setUniform("uCrack", 0.0);        // 生物不長裂縫光
       this._gCrack = null;                          // null = drawParts 不覆寫（維持 0）
-      this.shader.setUniform("uRim", 1.0);          // 生物：完整螢光
-      this.shader.setUniform("uBump", 0.28);        // ★human62：再平滑一點（0.32→0.28）→ 玻璃亮點更整片
-      this.shader.setUniform("uSpec", 0.84);        // ★human62：鏡面收斂（0.95→0.84）→ 少一點碎鑽粉塵
-      this.shader.setUniform("uShine", 52.0);       // ★human62：亮點略放大（60→52）→ 更濕潤玻璃
+      this.shader.setUniform("uRim", 0.52);         // ★human65：邊光收斂成柔光暈，低模輪廓不再像霓虹線
+      this.shader.setUniform("uBump", 0.34);        // 皮膚微凹凸（保留玻璃大面）
+      this.shader.setUniform("uSpec", 0.58);        // ★human65：玻璃高光收斂（翼面不再滿片白斑）
+      this.shader.setUniform("uShine", 52.0);       // ★human65：亮點更緊、更像濕膜
       this.shader.setUniform("uAO", 0.4);
       this.shader.setUniform("uTexOrg", [this.pose.x, this.pose.y, this.pose.z]);  // 皮膚紋理掛在身體框架
       this.shader.setUniform("uTexYaw", this.pose.heading);                        // → 移動/轉向時不游泳
+      // ★human65：背光暈已移到 post.js 的螢幕空間柔光（不寫 depth，雲層不會被挖洞）
+      p.shader(this.shader);
       // 抽象碎片：抽象度 < 5% 收起來（讓「原始蝠翼造型」能完整重現）
       //（Skin 版 = 排除 faceHoles：眼窩/嘴縫不吃 uAlien 蒼白化，要保持近黑）
       const solid = (params.abs == null ? 75 : params.abs) >= 5
@@ -4833,7 +5166,7 @@ class Leviathan {
     // ====== 貼地霧團（畫在實體之後 → 透明混合疊在遠景上） ======
     if (mode !== "wire") this.drawMist(p, mode, t, fl);
     // ====== 光柱（兩種環境：深海蒼白藍、逆世界穿雲暖紅；上亮下淡、頂端緩擺） ======
-    if (mode !== "wire") this.drawRays(p, mode, t);
+    if (mode !== "wire" && !(this.postSky && this.env === "up")) this.drawRays(p, mode, t);
 
     // ====== 海洋雪：飄在世界中的懸浮微粒 ======
     this.drawSnow(p, mode, t);

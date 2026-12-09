@@ -57,13 +57,14 @@ function stageName(m) {
 }
 let postShader = null;         // 後製 shader（泛光/色散/銳化…）
 let postOn = true;             // ?post=0 關閉後製（A/B 比較）
+let skyCloudTex = null;        // ★human65：程序生成的天空雲層（零檔案；後製取樣，避免幾何雲的糊塊感）
 let flipY = 1.0;               // framebuffer Y 翻轉（實測校正；?flipy=0 可切換）
 let fxOn = true;               // ?fx=0 → 後製全關（純取樣，除錯用）
 let postDebug = 0;             // ?depthdbg=1 顯示深度 / =2 顯示 AO（除錯用）
 
 // 攝影機球座標（z 為上）；目標點預設對準生物出生位置 (0, 0, -4)
 //（tx/ty 是水平面 x/y，tz 才是「深度」— 別搞混！）
-const camDefaults = { yaw: 0.9, pitch: 0.38, dist: 8.4, tx: 0, ty: 0, tz: -3.9 };
+const camDefaults = { yaw: 1.05, pitch: -0.02, dist: 9.4, tx: 0, ty: 0, tz: -3.9 };
 const camState = { ...camDefaults };
 let dragging = null;           // "rot" | "pan" | null
 let lastMouse = { x: 0, y: 0 };
@@ -81,6 +82,149 @@ function showFatal(msg) {
   const el = document.getElementById("load-error");
   el.hidden = false;
   el.textContent = "⚠️ " + msg;
+}
+
+// ---------------------------------------------------------------------------
+// ★human65：程序化天空雲層
+//   p5 幾何雲在大面積半透明時很容易變成一團抹布；這裡改用一次生成的可平鋪
+//   噪聲紋理，後製只做一次取樣 → 雲有結構、有細邊，效能反而更穩。
+//   r = 密度 / g = 受光邊 / b = 細絲
+// ---------------------------------------------------------------------------
+function buildSkyCloudTexture() {
+  const W = 768, H = 384;
+  const img = createImage(W, H);
+  img.loadPixels();
+  const fract = v => v - Math.floor(v);
+  const hash = (x, y, px, py) => {
+    x = ((x % px) + px) % px;
+    y = ((y % py) + py) % py;
+    const h = Math.sin(x * 127.1 + y * 311.7 + px * 13.7 + py * 7.3) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const smooth = t => t * t * (3.0 - 2.0 * t);
+  const smoothstep = (a, b, x) => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const vnoise = (x, y, px, py) => {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = x - xi, yf = y - yi;
+    const u = smooth(xf), v = smooth(yf);
+    const a = hash(xi, yi, px, py);
+    const b = hash(xi + 1, yi, px, py);
+    const c = hash(xi, yi + 1, px, py);
+    const d = hash(xi + 1, yi + 1, px, py);
+    return a * (1 - u) * (1 - v) + b * u * (1 - v)
+         + c * (1 - u) * v + d * u * v;
+  };
+  const fbm = (x, y, px, py, oct) => {
+    let sum = 0, amp = 0.56, norm = 0;
+    for (let o = 0; o < oct; o++) {
+      const fx = px * (1 << o), fy = py * (1 << o);
+      sum += amp * vnoise(x * fx, y * fy, fx, fy);
+      norm += amp;
+      amp *= 0.5;
+    }
+    return sum / norm;
+  };
+  for (let y = 0; y < H; y++) {
+    const ny = y / H;
+    for (let x = 0; x < W; x++) {
+      const nx = x / W;
+      // 三層尺度：長條風暴帶、中尺度團塊、細絲邊緣
+      const n1 = fbm(nx + 0.17, ny * 0.92 + 0.31, 3, 7, 5);
+      const n2 = fbm(nx * 1.23 + 0.63, ny * 1.08 + 0.11, 6, 4, 4);
+      const n3 = fbm(nx * 2.75 + 0.09, ny * 2.10 + 0.47, 13, 9, 3);
+      // 把低頻噪聲拉成水平風暴帶；保留一些垂直中斷，讓雲不是一片牆
+      const band = 0.5 + 0.5 * Math.sin(ny * Math.PI * 2.0 * 3.0
+                 + Math.sin(nx * Math.PI * 2.0 * 2.0) * 1.7);
+      let d = n1 * 0.64 + n2 * 0.26 + band * 0.10;
+      d = Math.max(0, Math.min(1, d));
+      let dens = smoothstep(0.43, 0.70, d);
+      // 細絲只在雲邊出現，不要變成滿天芝麻
+      const edge = 1.0 - smoothstep(0.62, 0.88, d);
+      const wisp = smoothstep(0.54, 0.76, n3) * smoothstep(0.16, 0.54, dens) * edge;
+      let lit = smoothstep(0.50, 0.66, d) * (1.0 - smoothstep(0.68, 0.86, d));
+      lit = Math.max(0, Math.min(1, lit * 0.78 + smoothstep(0.64, 0.85, n2) * 0.28 + n3 * 0.08));
+      const idx = (y * W + x) * 4;
+      img.pixels[idx]     = Math.round(dens * 255);
+      img.pixels[idx + 1] = Math.round(lit * 255);
+      img.pixels[idx + 2] = Math.round(wisp * 255);
+      img.pixels[idx + 3] = 255;
+    }
+  }
+  img.updatePixels();
+  return img;
+}
+
+// 日蝕的螢幕座標（後製天空層用；和 p5 攝影機同一組 eye/target/up）
+function eclipseScreenInfo() {
+  if (!levi) return { uv: [0.5, 0.5], r: 0.0, vis: 0 };
+  const e = levi.camEye, t = levi.camTarget;
+  let fx = t[0] - e[0], fy = t[1] - e[1], fz = t[2] - e[2];
+  const fl = Math.hypot(fx, fy, fz) || 1;
+  fx /= fl; fy /= fl; fz /= fl;
+  // p5 的 up 傳 (0,0,-1)；right = cross(forward, up)
+  let rx = fy * -1 - fz * 0, ry = fz * 0 - fx * -1, rz = 0;
+  const rl = Math.hypot(rx, ry, rz) || 1;
+  rx /= rl; ry /= rl; rz /= rl;
+  // upScreen = cross(forward, right) → 世界 +z 在畫面上方
+  const ux = fy * rz - fz * ry;
+  const uy = fz * rx - fx * rz;
+  const uz = fx * ry - fy * rx;
+  const R = 132;
+  const ce = Math.sqrt(Math.max(0, 1 - ECLIPSE.el * ECLIPSE.el));
+  const ex = Math.cos(ECLIPSE.az) * ce * R - e[0];
+  const ey = Math.sin(ECLIPSE.az) * ce * R - e[1];
+  const ez = ECLIPSE.el * R - e[2];
+  const depth = ex * fx + ey * fy + ez * fz;
+  if (depth <= 0.1) return { uv: [0.5, 0.5], r: 0.0, vis: 0 };
+  const thf = Math.tan(PI / 6), aspect = width / height;
+  const ndcX = (ex * rx + ey * ry + ez * rz) / (depth * thf * aspect);
+  const ndcY = (ex * ux + ey * uy + ez * uz) / (depth * thf);
+  const r = 0.5 * (ECLIPSE.body / depth) / thf;
+  return { uv: [0.5 + 0.5 * ndcX, 0.5 + 0.5 * ndcY], r, vis: 1 };
+}
+
+// 相機的世界基向量（後製天空雲層用；和 p5 camera() 同一組 eye/target/up）
+function skyCamBasis() {
+  if (!levi) return { fwd: [0, 1, 0], right: [1, 0, 0], up: [0, 0, 1] };
+  const e = levi.camEye, t = levi.camTarget;
+  let fx = t[0] - e[0], fy = t[1] - e[1], fz = t[2] - e[2];
+  const fl = Math.hypot(fx, fy, fz) || 1;
+  fx /= fl; fy /= fl; fz /= fl;
+  let rx = fy * -1, ry = fx, rz = 0;          // cross(forward, (0,0,-1))
+  const rl = Math.hypot(rx, ry) || 1e-6;
+  rx /= rl; ry /= rl;
+  // upScreen = cross(forward, right) → 世界 +z 在畫面上方
+  const ux = fy * rz - fz * ry;
+  const uy = fz * rx - fx * rz;
+  const uz = fx * ry - fy * rx;
+  return { fwd: [fx, fy, fz], right: [rx, ry, rz], up: [ux, uy, uz] };
+}
+
+// 生物螢光背光暈的螢幕座標（後製柔光用；不寫 depth）
+function auraScreenInfo() {
+  if (!levi || !levi.pose) return { uv: [0.5, 0.5], r: 0.2, vis: 0 };
+  const e = levi.camEye, t = levi.camTarget;
+  let fx = t[0] - e[0], fy = t[1] - e[1], fz = t[2] - e[2];
+  const fl = Math.hypot(fx, fy, fz) || 1;
+  fx /= fl; fy /= fl; fz /= fl;
+  let rx = fy * -1, ry = fx, rz = 0;
+  const rl = Math.hypot(rx, ry, rz) || 1e-6;
+  rx /= rl; ry /= rl;
+  const ux = fy * rz - fz * ry;
+  const uy = fz * rx - fx * rz;
+  const uz = fx * ry - fy * rx;
+  const p = levi.pose;
+  const ex = p.x - e[0], ey = p.y - e[1], ez = p.z + 0.6 - e[2];
+  const depth = ex * fx + ey * fy + ez * fz;
+  if (depth <= 0.1) return { uv: [0.5, 0.5], r: 0.2, vis: 0 };
+  const thf = Math.tan(PI / 6), aspect = width / height;
+  const ndcX = (ex * rx + ey * ry + ez * rz) / (depth * thf * aspect);
+  const ndcY = (ex * ux + ey * uy + ez * uz) / (depth * thf);
+  const r = 0.5 * (2.7 / depth) / thf;
+  return { uv: [0.5 + 0.5 * ndcX, 0.5 + 0.5 * ndcY], r, vis: 1 };
 }
 
 // ---------------------------------------------------------------------------
@@ -131,6 +275,8 @@ function setup() {
     depthFormat: FLOAT,
   });
   postShader = createShader(POST_VERT, POST_FRAG);
+  // ★human65：天空雲層改在世界座標的 shader 裡程序生成（見 post.js），
+  //   不再需要預先烘焙 768×384 紋理 → 啟動更快、鏡頭轉動時雲也不會滑動。
   // ?post=0 可關閉後製（A/B 比較用）；?flipy=0/1 校正 framebuffer 上下方向
   const pq = new URLSearchParams(location.search);
   postOn = pq.get("post") !== "0";
@@ -273,7 +419,7 @@ function wireUI() {
   // 音效開關：點按鈕或按 M；按鈕文字反映目前狀態（AudioContext 需第一次互動才解鎖）
   const btnSound = document.getElementById("btn-sound");
   const syncSound = () => {
-    if (btnSound) btnSound.textContent = (SFX && SFX.muted) ? "🔇 靜音 (M)" : "🔊 音效 (M)";
+    if (btnSound) btnSound.textContent = (SFX && SFX.muted) ? "靜音" : "音效";
   };
   if (btnSound) {
     btnSound.addEventListener("click", e => {
@@ -287,7 +433,7 @@ function wireUI() {
 function togglePause() {
   paused = !paused;
   document.getElementById("btn-pause").textContent =
-    paused ? "▶ 繼續 (空白鍵)" : "⏸ 暫停 (空白鍵)";
+    paused ? "繼續" : "暫停";
 }
 
 function resetPose() {
@@ -413,7 +559,7 @@ function keyPressed() {
     if (typeof SFX !== "undefined") {
       SFX.toggle();
       const b = document.getElementById("btn-sound");
-      if (b) b.textContent = SFX.muted ? "🔇 靜音 (M)" : "🔊 音效 (M)";
+      if (b) b.textContent = SFX.muted ? "靜音" : "音效";
     }
   }
 }
@@ -524,6 +670,7 @@ function draw() {
   // ── 畫質升級 Pass 1：整個 3D 場景畫進 framebuffer（離屏畫布） ──
   //（?post=0 時不走 framebuffer → 直接畫到畫布，方便 A/B 比較）
   const usePost = postOn && fbScene;
+  levi.postSky = !!usePost;                     // 後製天空層開啟時，關掉舊的幾何日蝕/雲（避免雙重）
   if (usePost) fbScene.begin();
   // 注意：fb.begin() 會換成 framebuffer 自己的預設相機（近裁面超遠 → 近景全被裁掉），
   // 所以 perspective() 必須在 begin() 之後重設一次才會生效
@@ -551,19 +698,43 @@ function draw() {
     postShader.setUniform("uFar", 250);
     postShader.setUniform("uDebug", postDebug);
     // ★human61：depth-aware 後製（SSAO/DOF）
-    postShader.setUniform("uAO", 0.58);           // 環境光遮蔽：接觸暗部（0=關）
-    postShader.setUniform("uDOF", 0.46);          // 景深：遠景柔化（0=關）
+    postShader.setUniform("uAO", 0.62);           // 環境光遮蔽：接觸暗部（0=關）
+    postShader.setUniform("uDOF", 0.76);          // 景深：遠景柔化＋一點前景散景（0=關）
     postShader.setUniform("uFocus", levi.camDist || 9.5);
     postShader.setUniform("uTanHalfFov", Math.tan(PI / 6));
     postShader.setUniform("uAspect", width / height);
     // 各效果強度（想調氣氛直接改這裡；0 = 該效果關閉）
-    postShader.setUniform("uBloom", 0.86);        // ★human62：泛光收斂（0.95→0.86）→ 亮點不再糊成白斑
-    postShader.setUniform("uCA", 0.70);           // ★human57 淨化：色散 1.0→0.70（邊緣 R/B 分離更含蓄，雜色感↓）
-    postShader.setUniform("uVig", 1.0);           // 暗角：四角壓暗
-    postShader.setUniform("uGrain", 0.36);        // ★human62：顆粒再收（0.50→0.36）→ 畫面更精實
-    postShader.setUniform("uSharp", 0.50);        // ★human62：銳化微抬（0.45→0.50）→ 材質細節更實
-    postShader.setUniform("uContrast", 0.85);     // 對比：filmic S 曲線（拉強 → 整體更立體）
-    postShader.setUniform("uGrade", 1.0);         // 分級：暗部冷青藍、亮部暖（冷暖層次）
+    postShader.setUniform("uBloom", 0.92);        // ★human65：泛光略抬，日蝕/玻璃邊光要有底片溢光
+    postShader.setUniform("uCA", 0.55);           // ★human65：色散收斂，避免數位髒邊
+    postShader.setUniform("uVig", 1.12);          // 暗角：四角壓暗（畫廊式聚光）
+    postShader.setUniform("uGrain", 0.30);        // ★human65：顆粒收在一點底片感，不搶材質
+    postShader.setUniform("uSharp", 0.40);        // ★human65：銳化讓位給景深與柔光
+    postShader.setUniform("uContrast", 0.96);     // 對比：filmic S 曲線（拉強 → 整體更立體）
+    postShader.setUniform("uGrade", 1.25);        // 分級：暗部冷青藍、亮部暖（冷暖層次）
+    postShader.setUniform("uStreak", env === "up" ? 0.30 : 0.10);  // 變形鏡頭水平光條
+    const hazePost = env === "up"
+      ? [0.40, 0.155, 0.115]                      // ★human65：逆世界遠山暖霾（和近景霧色脫鉤）
+      : envHazeRGB(env, shadeMode === "glow", flashV);
+    postShader.setUniform("uHazeColor", Array.isArray(hazePost) && hazePost[0] <= 1
+      ? hazePost : [hazePost[0] / 255, hazePost[1] / 255, hazePost[2] / 255]);
+    postShader.setUniform("uSkyCloud", env === "up" ? 1.0 : 0.0);
+    postShader.setUniform("uSkyShift", [simT * 0.0016, Math.sin(simT * 0.011) * 0.08]);
+    const cb = skyCamBasis();
+    postShader.setUniform("uCamFwd", cb.fwd);
+    postShader.setUniform("uCamRight", cb.right);
+    postShader.setUniform("uCamUp", cb.up);
+    const ce = Math.sqrt(Math.max(0, 1 - ECLIPSE.el * ECLIPSE.el));
+    postShader.setUniform("uEclipseDir", [
+      Math.cos(ECLIPSE.az) * ce, Math.sin(ECLIPSE.az) * ce, ECLIPSE.el,
+    ]);
+    const ecl = eclipseScreenInfo();
+    postShader.setUniform("uEclipseUV", ecl.uv);
+    postShader.setUniform("uEclipseR", ecl.r);
+    postShader.setUniform("uEclipseVis", env === "up" ? ecl.vis : 0.0);
+    const au = auraScreenInfo();
+    postShader.setUniform("uAuraUV", au.uv);
+    postShader.setUniform("uAuraR", au.r);
+    postShader.setUniform("uAuraVis", env === "up" ? au.vis : 0.0);
     postShader.setUniform("uFlipY", flipY);       // framebuffer Y 軸方向（實測校正）
     if (!fxOn) {   // ?fx=0 → 純取樣（除錯：確認 framebuffer 內容本身對不對）
       postShader.setUniform("uBloom", 0);
@@ -575,6 +746,9 @@ function draw() {
       postShader.setUniform("uGrade", 0);
       postShader.setUniform("uAO", 0);
       postShader.setUniform("uDOF", 0);
+      postShader.setUniform("uStreak", 0);
+      postShader.setUniform("uSkyCloud", 0);
+      postShader.setUniform("uEclipseVis", 0);
     }
     noStroke();
     // 滿版四邊形：直接給 NDC 座標 -1~1（不依賴相機矩陣 → 一定剛好蓋滿畫面）

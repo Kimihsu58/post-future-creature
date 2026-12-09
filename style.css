@@ -1,7 +1,17 @@
 /* ============================================================
-   深海圖靈利維坦 — 深海主題介面
-   模式：深藍海底底色 + 毛玻璃面板 + 青色螢光點綴
+   深海圖靈利維坦 — 逆世界觀察
+   展覽式極簡 UI：暖骨白 / 鐵鏽紅 / 冷霧青
    ============================================================ */
+
+:root {
+  --ink: #f1e5d4;
+  --ink-dim: #b8a99a;
+  --ember: #d99a6c;
+  --ember-hi: #ffd2a6;
+  --mist: #8fa9b9;
+  --glass: rgba(13, 10, 12, .58);
+  --line: rgba(235, 196, 160, .22);
+}
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -9,13 +19,21 @@ html, body {
   width: 100%; height: 100%;
   overflow: hidden;
   font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
-  background: radial-gradient(ellipse at 50% 120%, #06213f 0%, #020a18 55%, #01060f 100%);
-  color: #cfe9ff;
+  background: #070509;
+  color: var(--ink);
 }
 
-/* p5 畫布鋪滿全螢幕，在面板底下 */
+/* p5 畫布鋪滿全螢幕，在 UI 底下 */
 main { position: fixed; inset: 0; z-index: 0; }
 canvas { display: block; }
+
+/* 展覽外框：細線收邊，像被裝裱的畫面 */
+.frame {
+  position: fixed; inset: 16px; z-index: 4;
+  border: 1px solid rgba(235, 196, 160, .16);
+  pointer-events: none;
+  box-shadow: inset 0 0 90px rgba(0, 0, 0, .34);
+}
 
 /* ---------------- 載入失敗紅色警告 ---------------- */
 .error-banner {
@@ -24,54 +42,140 @@ canvas { display: block; }
   padding: 12px 18px; text-align: center; line-height: 1.6;
 }
 
-/* ---------------- 頂部 HUD ---------------- */
+/* ---------------- 極簡 HUD ---------------- */
 #hud {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
-  padding: 12px 18px 10px;
-  background: linear-gradient(180deg, rgba(2,12,28,.85), rgba(2,12,28,0));
-  pointer-events: none;              /* 只讓按鈕接收滑鼠 */
+  position: fixed; inset: 0; z-index: 10;
+  padding: clamp(28px, 4vw, 56px);
+  pointer-events: none;
+  display: flex; flex-direction: column; justify-content: space-between;
+  background:
+    linear-gradient(180deg, rgba(5, 4, 7, .46) 0%, transparent 22%),
+    linear-gradient(0deg, rgba(5, 4, 7, .62) 0%, transparent 30%);
 }
 #hud .btn { pointer-events: auto; }
 
-#hud h1 {
-  font-size: 20px; letter-spacing: 1px; color: #e8f6ff;
-  text-shadow: 0 0 18px rgba(56, 210, 255, .55);
+.brand {
+  max-width: 54ch;
+  padding-top: 2px;
+  text-shadow: 0 2px 22px rgba(0, 0, 0, .72);
 }
-#hud .subtitle {
-  font-size: 12px; color: #6fa8d8; margin-top: 2px; letter-spacing: .5px;
+.eyebrow {
+  font-size: 10px; font-weight: 500; letter-spacing: .32em;
+  color: var(--ember); text-transform: uppercase;
+  margin-bottom: 12px;
+}
+#hud h1 {
+  font-family: "Songti TC", "Noto Serif TC", "Source Han Serif TC", serif;
+  font-size: clamp(27px, 3.1vw, 46px);
+  font-weight: 500; letter-spacing: .10em; line-height: 1.12;
+  color: var(--ink);
+}
+.subtitle {
+  margin-top: 10px;
+  font-family: "Songti TC", "Noto Serif TC", serif;
+  font-size: clamp(11px, 1.05vw, 13px);
+  font-weight: 300; letter-spacing: .18em;
+  color: var(--ink-dim);
 }
 
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.chip {
-  font-size: 12px; padding: 4px 12px; border-radius: 999px;
-  background: rgba(10, 34, 64, .72);
-  border: 1px solid rgba(84, 190, 255, .25);
-  backdrop-filter: blur(8px);
+/* 控制集中在左下，不用一整條 HUD 壓住天空 */
+.controls {
+  align-self: flex-start;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+  pointer-events: auto;
+  margin-top: auto;
+  padding-top: 22px;
 }
-.chip b { color: #7de3ff; }
-.btn {
-  cursor: pointer; color: #cfe9ff; transition: all .15s;
+.camera-label {
+  font-size: 10px; letter-spacing: .14em; color: var(--ink-dim);
+  margin-right: 5px; white-space: nowrap;
+}
+.camera-label b { color: var(--ember-hi); font-weight: 500; }
+
+.chip {
   font-family: inherit;
+  font-size: 10.5px; letter-spacing: .08em;
+  padding: 6px 10px; border-radius: 2px;
+  background: rgba(17, 12, 13, .46);
+  border: 1px solid rgba(230, 190, 155, .20);
+  color: var(--ink-dim);
+  backdrop-filter: blur(9px);
+  white-space: nowrap;
+}
+.chip b { color: var(--ember-hi); font-weight: 500; }
+.btn {
+  cursor: pointer; color: var(--ink);
+  transition: background .18s, border-color .18s, color .18s, transform .18s;
 }
 .btn:hover {
-  background: rgba(28, 76, 130, .85);
-  border-color: rgba(125, 227, 255, .7);
-  box-shadow: 0 0 12px rgba(56, 210, 255, .35);
+  background: rgba(72, 35, 24, .62);
+  border-color: rgba(255, 196, 145, .65);
+  color: var(--ember-hi);
+  transform: translateY(-1px);
 }
-.stats { margin-top: 6px; }
-.hint { font-size: 11px; color: #5d87b0; margin-top: 6px; }
+.btn:active { transform: translateY(0); }
 
-/* 捕食提示：HUD 下方的琥珀色橫幅（huntMsg() 控制） */
+/* 技術資訊：預設收起，不搶畫面 */
+#tech-panel {
+  position: fixed; top: clamp(28px, 4vw, 56px); right: clamp(28px, 4vw, 56px);
+  width: min(370px, 38vw);
+  pointer-events: auto;
+  text-align: right;
+}
+#tech-panel summary {
+  display: inline-block;
+  cursor: pointer; list-style: none;
+  font-size: 9.5px; letter-spacing: .24em; color: rgba(220, 192, 168, .62);
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(220, 192, 168, .20);
+}
+#tech-panel summary::-webkit-details-marker { display: none; }
+#tech-panel summary:hover { color: var(--ember-hi); }
+#tech-panel .stats {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px;
+  margin-top: 8px;
+}
+#tech-panel .chip { font-size: 9.5px; padding: 4px 7px; color: var(--ink-dim); }
+
+#stat-build {
+  position: fixed; right: clamp(28px, 4vw, 56px); bottom: clamp(24px, 3vw, 40px);
+  font-size: 9px; letter-spacing: .12em; color: rgba(200, 175, 150, .55);
+  background: transparent; border-color: transparent; padding: 2px;
+  pointer-events: none;
+}
+#stat-build b { color: rgba(255, 205, 160, .75); }
+#stat-build[style*="ff5a5a"] { background: rgba(90, 12, 12, .7); padding: 5px 8px; }
+
+.hint {
+  align-self: flex-start;
+  margin-top: 11px;
+  font-size: 9.5px; letter-spacing: .16em; color: rgba(185, 163, 145, .55);
+  pointer-events: none;
+}
+
+/* 捕食提示：畫面中央偏上的細窄字幕，不用遊戲式大橫幅 */
 #hunt-msg {
-  position: fixed; top: 158px; left: 50%; transform: translateX(-50%);
-  padding: 8px 18px; border-radius: 999px;
-  background: rgba(120, 40, 16, 0.72); color: #ffb46a;
-  border: 1px solid rgba(255, 150, 60, 0.45);
-  font-size: 13px; letter-spacing: 1px;
-  opacity: 0; pointer-events: none; transition: opacity 0.3s;
-  z-index: 20;
+  position: fixed; top: 12vh; left: 50%; transform: translateX(-50%);
+  padding: 8px 18px; border-radius: 1px;
+  background: rgba(22, 11, 9, .68); color: var(--ember-hi);
+  border-top: 1px solid rgba(255, 174, 112, .46);
+  border-bottom: 1px solid rgba(255, 174, 112, .20);
+  font-family: "Songti TC", "Noto Serif TC", serif;
+  font-size: 13px; letter-spacing: .12em; text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity .3s;
+  z-index: 20; backdrop-filter: blur(8px);
+  white-space: nowrap;
 }
 #hunt-msg.show { opacity: 1; }
 
-/*（右側參數面板已依需求刪除 —— 滑桿/單選列/構造解構的樣式一併移除；
-   參數改用網址 ?speed=… / ?shade=… / ?env=… / ?cam=… 調整）*/
+@media (max-width: 720px) {
+  .frame { inset: 9px; }
+  #hud { padding: 22px 20px; }
+  #hud h1 { font-size: 25px; letter-spacing: .06em; }
+  .subtitle { display: none; }
+  #tech-panel { top: 22px; right: 20px; width: 52vw; }
+  .camera-label, .hint { display: none; }
+  .controls { gap: 5px; }
+  .chip { font-size: 10px; padding: 5px 8px; }
+  #stat-build { right: 20px; bottom: 18px; }
+}
