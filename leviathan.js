@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human65";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human66";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -1506,14 +1506,14 @@ class Leviathan {
       }
     }
 
-    // ---------- ⑤h 人形背觸手：平時伏貼垂墜背上；捕食時暴射→纏住→跟著拖回 ----------
+    // ---------- ⑤h 背觸手（蝠鱝背脊）：平時沿背脊往後上方長出；捕食時暴射→纏住→拖回 ----------
     if (this.backTents && this.backTentDefs && this.backTentDefs.length) {
       // human55：顯形改吃「紫·背觸手」特徵（lv1 半量、lv2 滿顯）；人形蛻皮 _sw 仍保留（雙閘取大）
       const pkL = this.muts[4] || 0;
       const pk = pkL > 0 ? Math.min(1, 0.45 + 0.25 * pkL) : 0;   // ★human56：lv1=0.70 起步；未解鎖恆 0
       // ★human56 浮誇化：lv 越高觸手越紫亮（自發光感，pk=0 回原色）
       const tc = this.backTents.color;
-      tc[0] = 178 + 60 * pk; tc[1] = 132 - 58 * pk; tc[2] = 148 + 107 * pk;
+      tc[0] = 150 + 35 * pk; tc[1] = 120 - 50 * pk; tc[2] = 180 + 60 * pk;
       const swK = Math.max(Math.max(0, Math.min(1, this._sw || 0)), pk);   // 進度→觸手顯形/隱形
       const F5 = this.poseFrame(t), R5 = F5.R, T5 = F5.T;   // 世界↔本體局部轉換
       const cl = (v) => Math.max(0, Math.min(1, v));
@@ -1547,13 +1547,13 @@ class Leviathan {
                       (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
       };
       const { pos } = this.backTents;
-      // 紫·增生：低 lv 只長靠肩的前幾排（定義序 row0→6 ×左右），lv 越高排數越多
-      // ★human59：3+lv*3（lv1=6 條就很有存在感；lv4=14 滿排）
+      // 紫·增生：反序建（尾端先），低 lv 先長尾端幾排，lv 越高往前補滿
+      // ★human66：3+lv*3（lv1=6 條從尾端長出、遠離頭頸；lv4=14 滿排）
       const shown = Math.min(this.backTentDefs.length, 3 + (this.muts[4] || 0) * 3);
       for (let ti = 0; ti < this.backTentDefs.length; ti++) {
         const d = this.backTentDefs[ti];
         const vis = ti < shown ? 1 : 0;
-        const P = d.path, sd = d.side, L = d.len * (1 + 1.25 * pk), r0p = d.root[0], r1p = d.root[1], r2p = d.root[2];   // ★觸手暴長（human56；human59 再 ×1.25）
+        const P = d.path, sd = d.side, r0p = d.root[0], r1p = d.root[1], r2p = d.root[2];   // 根/路徑參照
         // --- 獵物模式的 7 個途經點：背根 → 穿出背表面 → 繞過體側 → 獵物（不穿身體） ---
         let K = null;
         if (tgt) {
@@ -1563,26 +1563,29 @@ class Leviathan {
           const tx2 = tgt[0] + (wrapT > 0 ? Math.cos(a) * rad : 0);
           const ty2 = tgt[1] + (wrapT > 0 ? Math.sin(a) * rad * 0.55 : 0);
           const tz2 = tgt[2] + (wrapT > 0 ? Math.sin(a * 0.7 + 1.3) * rad * 0.5 : 0);
-          K = [r0p, r1p, r2p,                            // 0,1 起點（背脊、埋在體內）×2
+          K = [r0p, r1p, r2p,                            // 0,1 起點（背脊表面）×2
                r0p, r1p, r2p,
-               r0p + sd * 0.32, -0.50, r2p - L * 0.30,    // 2 先穿出背表面（胸厚 0.34 → y 必須 < -0.34）
-               sd * 0.80, -0.05,                          // 3 繞過體側（|x|=0.80 > 肩寬 0.66 才不穿胸）
-               r2p + (tz2 - r2p) * 0.55,
+               r0p + sd * 0.26, r1p - 0.12, r2p + 0.34,   // 2 先從背脊抬起（不往體內鑽）
+               sd * 1.05, (r1p + ty2) * 0.5, r2p + 0.16,  // 3 繞到體側上方
                tx2, ty2, tz2,                             // 4,5,6 獵物端 ×3
                tx2, ty2, tz2, tx2, ty2, tz2];
         }
         // --- 1) 路徑中心：二次貝茲 idle（垂墜）↔ aim（伸向獵物＋纏繞軌道） ---
         for (let i = 0; i <= d.segs; i++) {
           const f = i / d.segs;
-          // idle：★human59 浮誇化 —— 原本「貼著背往後垂」幾乎整條被身體遮住，
-          //   改成：穿出背脊 → 往側後方「拱起張開」的扇形（像蜘蛛腳／羽冠），
-          //   lv 越高拱得越開、伸得越遠；中距離從背側/前側都一眼看得到紫觸手
+          // idle：★human66 貼合蝠鱝背脊 —— 從背表面往「後上方」單調長出，
+          //   末端最高、往尾後拖曳；每條用 d.ph 給不同高度/外張，避免排成一堵牆。
           const sway = Math.sin(t * 1.3 + d.ph) * (0.03 + 0.03 * pk) * f;
-          const em = ssm(cl(f / 0.34));                  // 0→1：前 34% 就離開背
-          const arch = Math.sin(cl(f) * Math.PI);        // 中段最高（離背最遠＝拱起）
-          let x = r0p + sd * (0.16 + (0.60 + 0.55 * pk) * f) * em + sway;     // 往側邊張開（超出肩寬）
-          let y = r1p - (0.38 + (0.34 + 0.30 * pk) * arch) * em - 0.10 * f;   // 背外拱起（不貼背）
-          let z = r2p - L * (0.50 + 0.14 * pk) * f - 0.06 * f * f;            // 往後掠縮短（避免被身體吃掉）
+          const em = ssm(cl(f / 0.28));                  // 0→1：前 28% 就離開背
+          const rise = Math.pow(cl(f), 0.80);            // 末端最高（不是中段拱回背）
+          const rv = Math.sin(d.ph * 1.7) * (0.06 + 0.04 * pk);   // 每條高度差
+          const sv = Math.cos(d.ph * 1.3) * 0.06;                 // 每條外張差
+          const hv = 0.60 + 0.09 * d.row;                // 前排低、後排高 → 冠毛往尾端升起
+          const xv = 0.90 - 0.05 * d.row;                // 前排足夠外張（lv1 就看得到）、後排收窄
+          const curl = ssm(cl((f - 0.72) / 0.28)) * (0.06 + 0.06 * pk);  // 末梢微勾
+          let x = r0p + sd * (0.10 + (0.50 + 0.36 * pk + sv) * rise * xv + curl) * em + sway;
+          let y = r1p - (0.08 + (0.52 + 0.22 * pk) * rise) * em - 0.12 * f - curl * 0.4;
+          let z = r2p + (0.05 + (0.48 + 0.30 * pk + rv) * rise * hv) * em;
           if (K) {
             // 沿「背 → 繞側 → 獵物」的平滑路線取樣（0.25 一段共 4 段）
             const s4 = Math.min(3, Math.floor(f * 4));
@@ -2307,8 +2310,8 @@ class Leviathan {
   }
 
   // ==========================================================================
-  // 人形背觸手（人形完成體專屬）：背上長滿一排觸手 ——
-  //   平時伏貼垂墜在背上；捕食時 walker.eatenBy 設 this.tentHunt →
+  // 背觸手（蝠鱝背脊專屬）：沿背脊長滿一排觸手 ——
+  //   平時往後上方長出；捕食時 walker.eatenBy 設 this.tentHunt →
   //   ⑤h 每幀重算路徑：暴射而出 → 纏住獵物打圈 → 跟著拖回嘴邊
   // ==========================================================================
   buildBackTents() {
@@ -2318,25 +2321,30 @@ class Leviathan {
     this.backTentDefs = [];
     let seed = 517;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const SEGS = 8, SIDES = 6;
-    // 背脊 7 列 × 左右 2 支 = 14 條（★human56：5 列→7 列「增生」更誇張）；根部 y=-0.08 埋進軀幹裡（背表面約 y=-0.24）
-    for (let row = 0; row < 7; row++) {
+    const SEGS = 8, SIDES = 8;
+    // ★human66：背觸手改貼合「抽象蝠鱝」的背脊 ——
+    //   舊版沿用人形軀幹的垂直脊柱（root z=1.38→0.18），在蝠鱝身上會從
+    //   頭頂/頸部中央長成一團「粉色冠毛」，也就是使用者看到的「很奇怪的地方」。
+    //   蝠鱝的背脊是水平軸：頭後 y≈0.0 → 尾前 y≈-2.85，背表面 z≈0.36→0.31。
+    //   7 列 × 左右 2 支 = 14 條，根部略埋進背表面，沿背脊往後/往上扇形展開。
+    for (let row = 6; row >= 0; row--) {   // ★反序建：低等級先長尾端（離頭最遠），避免 lv1 從頸部冒出一根
       for (const s of [1, -1]) {
-        const z = 1.38 - row * 0.200 + rnd() * 0.05;      // 7 排鋪滿同一段背（肩→腰）
-        const len = 0.58 + row * 0.10 + rnd() * 0.12;     // 越往下越長（垂墜感）
+        const y = 0.00 - row * 0.47 + rnd() * 0.05;      // 7 排鋪滿背脊（頭後→尾前）
+        const z = 0.365 - Math.max(0, -y) * 0.018 + rnd() * 0.02;  // 貼著背表面、略埋入
+        const len = 0.58 + row * 0.10 + rnd() * 0.12;     // 越往尾越長（拖曳感）
         const r0 = 0.108 + rnd() * 0.016;              // 根部加粗 → 一眼看出「背長滿觸手」
         const d = {
-          root: [s * (0.10 + rnd() * 0.03), -0.08, z],
-          len, r0, r1: 0.012, side: s, ph: rnd() * 6.28,
+          root: [s * (0.10 + rnd() * 0.03), y, z],
+          len, r0, r1: 0.012, side: s, ph: rnd() * 6.28, row,
           start: part.base.length / 3, segs: SEGS, sides: SIDES,
         };
-        // rest 路徑：往後下垂（只用來建管狀拓撲；真實位置每幀由⑤h 重算）
+        // rest 路徑：往後上方揚起（只用來建管狀拓撲；真實位置每幀由⑤h 重算）
         const pts = [];
         for (let i = 0; i <= SEGS; i++) {
           const f = i / SEGS;
           pts.push([d.root[0] + s * 0.12 * f,
-                    d.root[1] - 0.10 * f,
-                    d.root[2] - d.len * f - 0.14 * f * f]);
+                    d.root[1] - 0.12 * f,
+                    d.root[2] + 0.16 * f]);
         }
         this.tube(part, pts, r0, d.r1, SIDES, 0);
         d.path = new Float32Array(3 * (SEGS + 1));       // 每幀的路徑中心（平陣列不產生垃圾）
@@ -3471,8 +3479,8 @@ class Leviathan {
           x += w[base + k * 3]; y += w[base + k * 3 + 1]; z += w[base + k * 3 + 2];
         }
         const pu = pulse(i + 7);
-        glow(x / d.sides, y / d.sides, z / d.sides, (0.13 + 0.18 * pk) * pu,
-             190, 90 + 80 * pk, 255, (105 + 95 * pk) * pu, 0.40);
+        glow(x / d.sides, y / d.sides, z / d.sides, (0.10 + 0.13 * pk) * pu,
+             140, 65 + 50 * pk, 245, (55 + 45 * pk) * pu, 0.30);
       }
     }
     p.blendMode(p.BLEND);
