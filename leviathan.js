@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human68";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human69";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -3614,6 +3614,11 @@ class Leviathan {
     this.baseDir = 0.6;    // 漫遊基底方向（heading 空間）
     this.wt = 7;           // 漫遊相位
     this.hunt = { active: false, t: 0, cd: 0, walker: null };   // 捕食狀態
+    // human69：避障轉向的平滑狀態（避免左右候選每幀翻面 → 身體抖動/看起來停頓）
+    this._avoidH = null;      // 平滑後的避障目標 heading（絕對角）
+    this._avoidOff = null;    // 上一幀選中的相對轉角（做遲滯，不讓左右一直翻）
+    this._avoidU = 0;         // 平滑後的避障權重
+    this._turnRate = 0;       // 平滑後的實際轉向角速度（rad/s；大型生物不瞬間反轉）
   }
 
   // 把角度差收進 ±π（轉向時走最短路徑）
@@ -3667,12 +3672,17 @@ class Leviathan {
       const looks = [0.25, 0.9, 1.8];                  // 近距也探 → 不會貼著石頭磨
       const offs = [0, -0.28, 0.28, -0.58, 0.58, -0.95, 0.95,
                     -1.35, 1.35, -1.75, 1.75, -2.4, 2.4, -3.14, 3.14];
-      let curGap = 1e9, curClear = 1e9, bestH = P.heading, bestScore = -1e9;
+      let curGap = 1e9, curClear = 1e9, bestH = P.heading, bestOff = 0, bestScore = -1e9;
       for (const o of nearObs) {
         const g = Math.hypot(P.x - o.x, P.y - o.y) - (o.r + bR + bPad);
         if (g < curClear) curClear = g;
       }
-      for (const off of offs) {
+      // human69：把上一幀的避障方向也放進候選，並給「沿用同側」一點遲滯紅利。
+      // 舊版左右兩側分數常常只差 0.01，卻每幀翻面 → heading 以 ±70°/s 來回抖，
+      // 遠看就像生物「一跳一跳」或繞石頭時停頓。遲滯讓它選定一側後先走完。
+      const prevOff = this._avoidH == null ? null : this.wrapPi(this._avoidH - P.heading);
+      const cands = prevOff == null ? offs : [prevOff, ...offs];
+      for (const off of cands) {
         const h = P.heading + off;
         const fx = -Math.sin(h), fy = Math.cos(h);
         let gap = 1e9;
@@ -3686,14 +3696,35 @@ class Leviathan {
         if (off === 0) curGap = gap;
         const align = Math.cos(this.wrapPi(h - want));
         const escape = Math.abs(off) > 2.0 ? 1.4 : 0;  // 只在真的被圍住時才大迴轉
-        const score = Math.min(gap, 2.0) * 1.8 + align * 0.9 - Math.abs(off) * 0.12 - escape;
-        if (score > bestScore) { bestScore = score; bestH = h; }
+        let score = Math.min(gap, 2.0) * 1.8 + align * 0.9 - Math.abs(off) * 0.12 - escape;
+        if (this._avoidOff != null) {
+          const dPrev = Math.abs(this.wrapPi(off - this._avoidOff));
+          if (dPrev < 0.18) score += 0.30;             // 沿用上一幀方向
+          else if (Math.abs(off) > 0.1) {
+            if (Math.sign(off) === Math.sign(this._avoidOff)) score += 0.04;
+            else score -= 0.12;                        // 換邊要真的有比較好
+          }
+        }
+        if (score > bestScore) { bestScore = score; bestH = h; bestOff = off; }
       }
-      avoidW = bestH;
-      avoidU = Math.max(
+      // 目標角再做時間平滑：就算分數仍有小抖動，也不會變成每幀 ±180° 的指令。
+      if (this._avoidH == null) this._avoidH = bestH;
+      else {
+        const urgency = curGap < 1.0 ? 12 : 6;         // 快撞到才快速修正，其餘柔和帶開
+        this._avoidH += this.wrapPi(bestH - this._avoidH) * (1 - Math.exp(-dt * urgency));
+      }
+      this._avoidOff = bestOff;
+      avoidW = this._avoidH;
+      const targetU = Math.max(
         Math.min(1, Math.max(0, (1.5 - curGap) / 2.0)),
         Math.min(1, Math.max(0, (0.8 - curClear) / 1.0))   // 已貼邊 → 立刻往外帶開
       );
+      this._avoidU += (targetU - this._avoidU) * (1 - Math.exp(-dt * 8));
+      avoidU = this._avoidU;
+    } else {
+      this._avoidH = null;
+      this._avoidOff = null;
+      this._avoidU = 0;
     }
 
     // ②c 捕食模式：強制轉向獵物、壓低俯衝；12 秒追不到就放棄，抓到交給 walker 處理
@@ -3734,9 +3765,14 @@ class Leviathan {
     // 追擊時轉更快；近距離（<8）再加倍 → 不會被急轉的獵物甩開繞圈
     // 非追擊遇到障礙時也暫時放大轉速 → 半徑縮小，才來得及沿石頭切線繞過
     const hd = this.hunt.active ? (this.hunt.d || 99) : 99;
-    const maxTurn = (this.hunt.active ? (hd < 8 ? 3.6 : 2.2)
-                                     : 0.7 * (1 + 0.75 * avoidU)) * dt;
-    P.heading += Math.max(-maxTurn, Math.min(maxTurn, dth));
+    const maxRate = this.hunt.active ? (hd < 8 ? 3.6 : 2.2)
+                                    : 0.7 * (1 + 0.75 * avoidU);
+    const wantRate = Math.max(-maxRate, Math.min(maxRate, dth / Math.max(dt, 1e-4)));
+    // human69：轉向角速度也做一階平滑；目標左右翻面時身體不會瞬間反向抖動。
+    // 狩獵時用較快的追蹤（τ≈0.055s），平常巡游 τ≈0.1s。
+    const turnK = 1 - Math.exp(-dt * (this.hunt.active ? 18 : 10));
+    this._turnRate += (wantRate - this._turnRate) * turnK;
+    P.heading += this._turnRate * dt;
     const bankGoal = Math.max(-0.4, Math.min(0.4, dth * 4))
       * (1 - 0.8 * (this.human ? this.human.hT : 0));   // 人形化：站直後不側傾
     P.bank += (bankGoal - P.bank) * Math.min(1, dt * 3);
@@ -3749,6 +3785,7 @@ class Leviathan {
     const v = 1.3 * params.speed * vHunt
       * (1 + Math.min(0.8, (this.muts[3] || 0) * 0.18))   // lv1×1.18 … lv5×1.8
       * (1 - 0.16 * avoidU * (this.hunt.active ? 0 : 1)); // 接近障礙略減速（迴轉半徑更小）
+    const stepX0 = P.x, stepY0 = P.y;
     P.x += -Math.sin(P.heading) * v * dt;
     P.y += Math.cos(P.heading) * v * dt;
     // 保險硬邊界
@@ -3772,6 +3809,48 @@ class Leviathan {
       P.x += mx / n; P.y += my / n;
       R2 = Math.hypot(P.x, P.y);
       if (R2 > 34) { P.x *= 34 / R2; P.y *= 34 / R2; }   // 推開後仍留在場內
+    }
+    // ④c human69：貼石防停頓。若硬推把這幀的前進幾乎全抵銷，
+    //    沿障礙切線補上被吃掉的前進 → 繞石時保持移動，不原地抖/停。
+    //    只在「真的被擋住」時觸發；正常巡游與正面繞行完全不走這條路。
+    const moved = Math.hypot(P.x - stepX0, P.y - stepY0);
+    if (moved < v * dt * 0.55) {
+      let cnx = 0, cny = 0, contacts = 0;
+      for (const o of this.obstacles) {
+        if (P.z - bDrop >= zTopOf(o)) continue;
+        const dx = P.x - o.x, dy = P.y - o.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 1e-5 && d < o.r + bR + bPad + 0.04) {
+          cnx += dx / d; cny += dy / d; contacts++;
+        }
+      }
+      if (contacts) {
+        const nl = Math.hypot(cnx, cny) || 1;
+        cnx /= nl; cny /= nl;
+        let tx = -cny, ty = cnx;                          // 障礙切線
+        const refH = (avoidU > 0.02 && avoidW !== 0) ? avoidW : P.heading;
+        if (tx * -Math.sin(refH) + ty * Math.cos(refH) < 0) { tx = -tx; ty = -ty; }
+        const slide = Math.min(v * dt * 0.98, Math.max(0, v * dt - moved));
+        P.x += tx * slide;
+        P.y += ty * slide;
+        for (let iter = 0; iter < 2; iter++) {
+          let mx = 0, my = 0, n = 0;
+          for (const o of this.obstacles) {
+            if (P.z - bDrop >= zTopOf(o)) continue;
+            const dx = P.x - o.x, dy = P.y - o.y;
+            const d = Math.hypot(dx, dy);
+            const minD = o.r + bR + bPad;
+            if (d < minD) {
+              if (d < 1e-5) { mx += minD; n++; }
+              else { const push = minD - d; mx += dx / d * push; my += dy / d * push; n++; }
+            }
+          }
+          if (!n) break;
+          P.x += mx / n; P.y += my / n;
+          R2 = Math.hypot(P.x, P.y);
+          if (R2 > 34) { P.x *= 34 / R2; P.y *= 34 / R2; }
+        }
+      }
     }
     // 平滑過的地面速度 → 步行週期速率用（腳掌踩點才不會打滑）
     this.gSpeed += (v - this.gSpeed) * Math.min(1, dt * 3);
