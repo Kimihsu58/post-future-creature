@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human66";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human67";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -3636,24 +3636,64 @@ class Leviathan {
       want += this.wrapPi(toC - want) * k;
     }
 
-    // ②b 障礙迴避：太靠近礁岩/枯樹/巨影的腳就朝外側繞開（避免穿模）
-    //   身體參數（②b 軟轉向與 ④b 硬推開共用）：
-    //     bDrop = pose 到身體最低點的距離（站著 = 腳踩地；游著 = 身體半徑）
-    //     bR    = 身體水平半徑（人形軀幹細 → 0.95；原始蝠形寬 → 1.6）
-    //   垂直閘門：身體最低點低於障礙頂才迴避 → 站著永遠繞開、飛得比石頭高就直接越過去
+    // ②b 障礙迴避（human67）：前方有礁岩/枯樹/巨影 → 選一側「切線」直接繞過。
+    //    舊版把 want 轉向障礙的「正後方」，大角度繞回 → 看起來像撞到後 U 轉／原地打圈；
+    //    新版只看前方走廊，對最近/最急的障礙取切線方向，接近時提早轉、略減速。
+    //    bDrop = pose 到身體最低點（站著腳踩地；游著身體半徑）
+    //    bR    = 水平導航半徑（人形 0.95；蝠形含頭/軀幹 2.35，翼尖僅擦邊可接受）
     const bDrop = (this.human && this.human.hLg > 0)
       ? (0.7 + 0.55 + 1.65 * this.human.hLg) : 1.6;
-    const bR = (this.human && this.human.hT > 0.5) ? 0.95 : 1.6;
+    const bR = (this.human && this.human.hT > 0.5) ? 0.95 : 2.35;
+    const bPad = 0.15;                                // 軟墊：不貼著障礙表面磨
     const zTopOf = o => (o.zTop !== undefined ? o.zTop : 1e9);   // 沒記高度的障礙 → 永遠算會撞
+    const hfx = -Math.sin(P.heading), hfy = Math.cos(P.heading);
+    let avoidW = 0, avoidU = 0;
+    // 篩出前方可能撞到的障礙（垂直閘門：飛得比它高就跳過）
+    const nearObs = [];
     for (const o of this.obstacles) {
-      const dx = P.x - o.x, dy = P.y - o.y;
-      const d = Math.hypot(dx, dy);
-      const clear = o.r + 3.5;
-      if (d < clear && d > 1e-4 && P.z - bDrop < zTopOf(o)) {
-        const away = Math.atan2(-dx / d, dy / d);       // 離開障礙的 heading
-        const k = Math.min(1, (clear - d) / 3.5) * 0.95;
-        want += this.wrapPi(away - want) * k;
+      const ox = o.x - P.x, oy = o.y - P.y;
+      const d = Math.hypot(ox, oy);
+      if (d < 1e-4 || P.z - bDrop >= zTopOf(o)) continue;
+      const body = bR + o.r + bPad;
+      const along = ox * hfx + oy * hfy;               // >0：障礙在前方
+      if (along < -body * 0.35 && d > body + 0.9) continue;  // 已在身後且不貼身 → 忽略
+      if (d > body + 10) continue;                     // 還太遠
+      nearObs.push(o);
+    }
+    // 前探多個方向，選「不會撞到、又最接近原本想去的方向」的一條；
+    // 不再只對單一障礙做正後方排斥 → 碰到石頭會直接沿邊切過去，而不是停頓/U 轉。
+    if (nearObs.length) {
+      const vProbe = Math.max(0.8, this.gSpeed || 0, 1.3 * params.speed);
+      const looks = [0.25, 0.9, 1.8];                  // 近距也探 → 不會貼著石頭磨
+      const offs = [0, -0.28, 0.28, -0.58, 0.58, -0.95, 0.95,
+                    -1.35, 1.35, -1.75, 1.75, -2.4, 2.4, -3.14, 3.14];
+      let curGap = 1e9, curClear = 1e9, bestH = P.heading, bestScore = -1e9;
+      for (const o of nearObs) {
+        const g = Math.hypot(P.x - o.x, P.y - o.y) - (o.r + bR + bPad);
+        if (g < curClear) curClear = g;
       }
+      for (const off of offs) {
+        const h = P.heading + off;
+        const fx = -Math.sin(h), fy = Math.cos(h);
+        let gap = 1e9;
+        for (const t of looks) {
+          const px = P.x + fx * vProbe * t, py = P.y + fy * vProbe * t;
+          for (const o of nearObs) {
+            const g = Math.hypot(px - o.x, py - o.y) - (o.r + bR + bPad);
+            if (g < gap) gap = g;
+          }
+        }
+        if (off === 0) curGap = gap;
+        const align = Math.cos(this.wrapPi(h - want));
+        const escape = Math.abs(off) > 2.0 ? 1.4 : 0;  // 只在真的被圍住時才大迴轉
+        const score = Math.min(gap, 2.0) * 1.8 + align * 0.9 - Math.abs(off) * 0.12 - escape;
+        if (score > bestScore) { bestScore = score; bestH = h; }
+      }
+      avoidW = bestH;
+      avoidU = Math.max(
+        Math.min(1, Math.max(0, (1.5 - curGap) / 2.0)),
+        Math.min(1, Math.max(0, (0.8 - curClear) / 1.0))   // 已貼邊 → 立刻往外帶開
+      );
     }
 
     // ②c 捕食模式：強制轉向獵物、壓低俯衝；12 秒追不到就放棄，抓到交給 walker 處理
@@ -3683,11 +3723,19 @@ class Leviathan {
       }
     } else if (this.hunt.cd > 0) this.hunt.cd -= dt;
 
+    // ②b 套用：把切線方向混入最終想去的方向（狩獵時仍保留追擊權重）
+    if (avoidU > 0) {
+      const aw = avoidU * (this.hunt.active ? 0.55 : 0.92);
+      want += this.wrapPi(avoidW - want) * aw;
+    }
+
     // ③ 限制轉速地轉過去；入彎時身體側傾
     const dth = this.wrapPi(want - P.heading);
     // 追擊時轉更快；近距離（<8）再加倍 → 不會被急轉的獵物甩開繞圈
+    // 非追擊遇到障礙時也暫時放大轉速 → 半徑縮小，才來得及沿石頭切線繞過
     const hd = this.hunt.active ? (this.hunt.d || 99) : 99;
-    const maxTurn = (this.hunt.active ? (hd < 8 ? 3.6 : 2.2) : 0.7) * dt;
+    const maxTurn = (this.hunt.active ? (hd < 8 ? 3.6 : 2.2)
+                                     : 0.7 * (1 + 0.75 * avoidU)) * dt;
     P.heading += Math.max(-maxTurn, Math.min(maxTurn, dth));
     const bankGoal = Math.max(-0.4, Math.min(0.4, dth * 4))
       * (1 - 0.8 * (this.human ? this.human.hT : 0));   // 人形化：站直後不側傾
@@ -3699,22 +3747,31 @@ class Leviathan {
       ? 2.6 * Math.max(0.5, Math.min(1, hd / 6)) : 1;
     // 🟡疾走狂暴（human55）：地行速度倍率（gSpeed 平滑後跟著變大 → 步幅/步頻同步拉高）
     const v = 1.3 * params.speed * vHunt
-      * (1 + Math.min(0.8, (this.muts[3] || 0) * 0.18));   // lv1×1.18 … lv5×1.8
+      * (1 + Math.min(0.8, (this.muts[3] || 0) * 0.18))   // lv1×1.18 … lv5×1.8
+      * (1 - 0.16 * avoidU * (this.hunt.active ? 0 : 1)); // 接近障礙略減速（迴轉半徑更小）
     P.x += -Math.sin(P.heading) * v * dt;
     P.y += Math.cos(P.heading) * v * dt;
-    if (R > 34) { P.x *= 34 / R; P.y *= 34 / R; }       // 保險硬邊界
-    // ④b 硬推開（穿石修正）：②b 只是「想繞開」——轉速有上限（非狩獵 0.7/s）、
-    //    狩獵時轉向更被 ②c 強制蓋掉 → 身體照樣會蹭進石頭 →
-    //    這裡把位置直接推回圓柱外，「任何情況都不穿模」的最終保險
-    for (const o of this.obstacles) {
-      if (P.z - bDrop >= zTopOf(o)) continue;            // 最低點高於障礙頂 → 從上方飛過
-      const dx = P.x - o.x, dy = P.y - o.y;
-      const d = Math.hypot(dx, dy);
-      const minD = o.r + bR;
-      if (d < minD) {
-        if (d < 1e-5) P.x += minD;                       // 正中重合（幾乎不可能）→ 直接推出
-        else { const t = minD / d; P.x = o.x + dx * t; P.y = o.y + dy * t; }
+    // 保險硬邊界
+    let R2 = Math.hypot(P.x, P.y);
+    if (R2 > 34) { P.x *= 34 / R2; P.y *= 34 / R2; }
+    // ④b 硬推開（穿石修正）：②b 的前探轉向是主要避障；
+    //    這裡只做最後保險，且用「平均推力」迭代 4 次 → 重疊的礁岩/枯樹不會互相推回。
+    for (let iter = 0; iter < 4; iter++) {
+      let mx = 0, my = 0, n = 0;
+      for (const o of this.obstacles) {
+        if (P.z - bDrop >= zTopOf(o)) continue;          // 最低點高於障礙頂 → 從上方飛過
+        const dx = P.x - o.x, dy = P.y - o.y;
+        const d = Math.hypot(dx, dy);
+        const minD = o.r + bR + bPad;                  // human67：蝠形含頭/軀幹 + 軟墊
+        if (d < minD) {
+          if (d < 1e-5) { mx += minD; n++; }             // 正中重合（幾乎不可能）→ 往 +x 推出
+          else { const push = minD - d; mx += dx / d * push; my += dy / d * push; n++; }
+        }
       }
+      if (!n) break;
+      P.x += mx / n; P.y += my / n;
+      R2 = Math.hypot(P.x, P.y);
+      if (R2 > 34) { P.x *= 34 / R2; P.y *= 34 / R2; }   // 推開後仍留在場內
     }
     // 平滑過的地面速度 → 步行週期速率用（腳掌踩點才不會打滑）
     this.gSpeed += (v - this.gSpeed) * Math.min(1, dt * 3);
