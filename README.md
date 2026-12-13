@@ -15,6 +15,10 @@ Voronoi 腹膜蠕動、生物螢光發光，並**自主漫遊一整片環境**�
 HUD 即時顯示「進食 / 目前演化階段」）。
 模型資料由 Blender 5.2 腳本產生，p5.js 直接讀取後在 WEBGL 即時渲染與動畫。
 
+## ▶ 線上遊玩
+
+**https://kimihsu58.github.io/post-future-creature/**
+
 ## 怎麼跑
 
 ```bash
