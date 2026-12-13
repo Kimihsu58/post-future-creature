@@ -6,6 +6,8 @@
 //       Q=14 啾鳴＋低頻呻吟、swallow＝18 發爆裂＋120→38Hz 咕嚕 → 濕黏又兇。
 //     · 新版全部換成正弦鈴音（基頻＋2/3/4.16 倍泛音）＋柔和鯨歌＋空氣墊，
 //       沒有失真、沒有爆裂、沒有低頻咕嚕 → 清脆、有空間感、不噁心。
+//   human68：叫聲再進化為「深淵呼喚」——暖諧波雙聲主音 → 雙共振峰掃頻＋
+//     立體緩移＋次低音＋氣息墊；保留無失真、不噁心的玻璃鯨歌方向。
 //   介面不變：roar / bite / twist / swallow / evolve / toggle（驗證腳本依賴）
 //   掛載點：leviathan.js startHunt、walker.js eatenBy/吞完、sketch.js 進食數增加
 // ============================================================================
@@ -126,46 +128,112 @@ const SFX = {
   },
 
   // ==========================================================================
-  // 生物叫聲：低頻「鯨歌」——三角波主音＋五度泛音＋極輕空氣，慢起音、無失真
+  // 生物叫聲（human68）：深淵呼喚 — 暖諧波雙聲主音 → 雙共振峰掃頻、立體緩移、
+  //   次低音與氣息墊；沒有失真／爆裂，仍是玻璃鯨歌的方向，但更像活物。
   // ==========================================================================
   roar({ dur = 1.3, f0 = 96, f1 = 58, amp = 0.40, when = 0 } = {}) {
     this.counts.roar++;
     const c = this.ensure();
     if (!c || this.muted) return;
     const t = c.currentTime + when;
+    const D = Math.max(0.5, dur);
     const out = c.createGain();
     out.gain.setValueAtTime(0.0001, t);
-    out.gain.linearRampToValueAtTime(amp, t + 0.14);          // 慢起音（不是咆哮）
-    out.gain.setValueAtTime(amp, t + dur * 0.60);
-    out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    const lp = c.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.value = 720;
-    lp.Q.value = 0.4;
-    // 主音：三角波（比鋸齒柔）＋ 4.2Hz 微顫音
-    const o = c.createOscillator();
-    o.type = "triangle";
-    o.frequency.setValueAtTime(f0, t);
-    o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.9);
-    const vib = c.createOscillator();
-    vib.frequency.value = 4.2;
-    const vg = c.createGain();
-    vg.gain.value = 6;                                        // ±6 cents
-    vib.connect(vg).connect(o.detune);
-    // 五度泛音：合唱感（兩支振盪器疊出厚度，不用失真）
+    out.gain.linearRampToValueAtTime(amp * 0.58, t + D * 0.10);
+    out.gain.linearRampToValueAtTime(amp * 0.92, t + D * 0.30);
+    out.gain.linearRampToValueAtTime(amp * 0.64, t + D * 0.46);
+    out.gain.linearRampToValueAtTime(amp, t + D * 0.64);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + D);
+
+    // 主音：自訂諧波（基頻＋2~5 次，暖而不刺）＋一支微去諧正弦 → 雙聲厚度
+    const real = new Float32Array(6), imag = new Float32Array(6);
+    imag[1] = 1.0; imag[2] = 0.44; imag[3] = 0.26; imag[4] = 0.15; imag[5] = 0.08;
+    const wave = c.createPeriodicWave(real, imag, { disableNormalization: false });
+    const voice = c.createGain();
+    voice.gain.value = 0.95;
+    const fA = Math.max(24, f0 * 0.88);
+    const fB = Math.max(28, f0 * 1.12);
+    const fC = Math.max(22, f1);
+    const o1 = c.createOscillator();
+    o1.setPeriodicWave(wave);
     const o2 = c.createOscillator();
     o2.type = "sine";
-    o2.frequency.setValueAtTime(f0 * 1.5, t);
-    o2.frequency.exponentialRampToValueAtTime(f1 * 1.5, t + dur * 0.9);
-    const g2 = c.createGain();
-    g2.gain.value = 0.22;
-    o.connect(lp);
-    o2.connect(g2).connect(lp);
-    lp.connect(out);
-    this._air(t, dur, amp * 0.16, 760, 420, 0.6, out);        // 極輕氣息
-    out.connect(this.master);
-    out.connect(this.verbSend);
-    for (const n of [o, o2, vib]) { n.start(t); n.stop(t + dur + 0.08); }
+    o2.detune.value = 7;
+    const o3 = c.createOscillator();
+    o3.type = "sine";
+    const o4 = c.createOscillator();
+    o4.type = "sine";
+    const sub = c.createOscillator();
+    sub.type = "sine";
+    const contour = (o, mul) => {
+      o.frequency.setValueAtTime(fA * mul, t);
+      o.frequency.exponentialRampToValueAtTime(fB * mul, t + D * 0.32);
+      o.frequency.exponentialRampToValueAtTime(fC * mul, t + D * 0.90);
+    };
+    contour(o1, 1); contour(o2, 1); contour(o3, 1.5); contour(o4, 2); contour(sub, 0.5);
+    const g2 = c.createGain(); g2.gain.value = 0.26;
+    const g3 = c.createGain(); g3.gain.value = 0.11;
+    const g4 = c.createGain(); g4.gain.value = 0.045;
+    const gs = c.createGain(); gs.gain.value = 0.08;
+    o1.connect(voice);
+    o2.connect(g2).connect(voice);
+    o3.connect(g3).connect(voice);
+    o4.connect(g4).connect(voice);
+    const subLp = c.createBiquadFilter();
+    subLp.type = "lowpass"; subLp.frequency.value = 140; subLp.Q.value = 0.5;
+    sub.connect(gs).connect(subLp).connect(out);
+
+    // 身體低通：開頭暗、中段張開、尾段收暗
+    const body = c.createBiquadFilter();
+    body.type = "lowpass";
+    body.Q.value = 0.55;
+    body.frequency.setValueAtTime(820, t);
+    body.frequency.exponentialRampToValueAtTime(1450, t + D * 0.34);
+    body.frequency.exponentialRampToValueAtTime(520, t + D);
+    const bodyG = c.createGain(); bodyG.gain.value = 0.55;
+    voice.connect(body).connect(bodyG).connect(out);
+
+    // 兩個共振峰掃頻：讓叫聲有「喉腔母音」的起伏（不是糊成一團的低頻）
+    const vowel = (q, fSeq, gain) => {
+      const f = c.createBiquadFilter();
+      f.type = "bandpass"; f.Q.value = q;
+      f.frequency.setValueAtTime(fSeq[0], t);
+      f.frequency.exponentialRampToValueAtTime(fSeq[1], t + D * 0.34);
+      f.frequency.exponentialRampToValueAtTime(fSeq[2], t + D);
+      const g = c.createGain(); g.gain.value = gain;
+      voice.connect(f).connect(g).connect(out);
+    };
+    vowel(2.1, [300, 760, 360], 0.50);
+    vowel(2.9, [880, 1420, 720], 0.20);
+
+    // 微顫音：延遲進場、由淺到深（活物的呼吸感）
+    const vib = c.createOscillator();
+    vib.frequency.value = 5.1;
+    const vg = c.createGain();
+    vg.gain.setValueAtTime(0, t);
+    vg.gain.linearRampToValueAtTime(7, t + D * 0.25);
+    vg.gain.linearRampToValueAtTime(3, t + D);
+    vib.connect(vg);
+    vg.connect(o1.detune);
+    vg.connect(o2.detune);
+
+    // 氣息墊：低音量帶通噪音，隨叫聲一起呼吸（收斂高頻，避免蓋掉共振峰）
+    this._air(t + D * 0.04, D * 0.92, amp * 0.075, 700, 300, 1.3, out);
+
+    // 立體緩移：從左後方慢慢移到右前方，拉出空間感
+    let dest = out;
+    if (typeof c.createStereoPanner === "function") {
+      const p = c.createStereoPanner();
+      p.pan.setValueAtTime(-0.28, t);
+      p.pan.linearRampToValueAtTime(0.28, t + D * 0.58);
+      p.pan.linearRampToValueAtTime(-0.04, t + D);
+      out.connect(p);
+      dest = p;
+    }
+    dest.connect(this.master);
+    dest.connect(this.verbSend);
+
+    for (const n of [o1, o2, o3, o4, sub, vib]) { n.start(t); n.stop(t + D + 0.12); }
   },
 
   // 咬擊：玻璃輕叩（兩顆高音鈴）＋低頻軟咚（嘴闔上的重量感）
