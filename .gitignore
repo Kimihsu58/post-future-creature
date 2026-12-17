@@ -10,3 +10,6 @@ godot/.godot/
 # Python
 __pycache__/
 *.pyc
+
+# 簡報單頁渲染中介檔（可由 presentation/index.html 重新產生）
+presentation/renders/

@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>深海圖靈利維坦 — 生物簡報</title>
+<link rel="stylesheet" href="deck.css">
+</head>
+<body>
+<div id="deck" aria-label="深海圖靈利維坦簡報">
+
+<!-- ══════════ 01 封面 ══════════ -->
+<section class="slide cover" data-title="封面">
+  <img class="bgimg" src="assets/hero_default.jpg" alt="逆世界中的深海圖靈利維坦">
+  <div class="shade"></div>
+  <div class="content">
+    <div class="eyebrow small">INVERTED WORLD · SPECIMEN 01</div>
+    <h1>深海圖靈<br>利維坦</h1>
+    <div class="latin">ABYSSAL TURING LEVIATHAN</div>
+    <div class="rule"></div>
+    <p class="sub">一隻在玻璃、風暴與記憶之間<br>游動的程序化生物。</p>
+    <div class="meta">
+      <span class="pill cyan">Blender 5.2 × p5.js WEBGL</span>
+      <span class="pill">human70 · 六色自動演化</span>
+      <span class="pill ember">互動 3D 觀察</span>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="fleft"><span class="fdot"></span><span>深海圖靈利維坦 · 生物簡報</span></div>
+    <span class="pageno">01 / 11</span>
+  </div>
+  <aside class="notes">開場：深海圖靈利維坦是一隻在瀏覽器裡即時生成的程序化生物。牠住在一片可以切換成深海或逆世界的海床上，會自己巡游、狩獵、演化。</aside>
+</section>
+
+<!-- ══════════ 02 生物檔案 ══════════ -->
+<section class="slide" data-title="生物檔案">
+  <div class="pad">
+    <div class="profile-grid">
+      <div class="profile-left">
+        <div class="imgcard">
+          <img src="assets/anatomy.jpg" alt="深海圖靈利維坦外觀">
+          <div class="shade"></div>
+          <div class="topchips">
+            <span class="chip"><span class="dot"></span>SPECIMEN 01</span>
+            <span class="chip ember"><span class="dot"></span>INVERTED WORLD</span>
+          </div>
+          <div class="cap">
+            <h3>深海圖靈利維坦</h3>
+            <p>玻璃、風暴與記憶的一份生態觀察</p>
+          </div>
+        </div>
+      </div>
+      <div class="profile-right">
+        <div class="head">
+          <div class="kicker">BIOLOGICAL PROFILE · 生物檔案</div>
+          <h2 class="title">游動於兩個世界的<br>程序化生命體</h2>
+          <p class="sub">不是預錄動畫，也不是貼圖堆疊——<b>每一次呼吸、擺尾與狩獵，都在瀏覽器裡即時重算。</b></p>
+        </div>
+        <div class="profile-cards">
+          <div class="pcard" style="--accent:var(--cyan)">
+            <div class="ptop"><span class="idx">01</span><span class="lab">HABITAT</span></div>
+            <div class="v">深海 / 逆世界</div>
+            <p>同一片海床，自由切換藍灰深海霧與紅土風暴。</p>
+          </div>
+          <div class="pcard" style="--accent:var(--blue)">
+            <div class="ptop"><span class="idx">02</span><span class="lab">FORM</span></div>
+            <div class="v">蝠翼流線體</div>
+            <p>16 條程序化觸手、Voronoi 腹膜與電光青複眼。</p>
+          </div>
+          <div class="pcard" style="--accent:var(--green)">
+            <div class="ptop"><span class="idx">03</span><span class="lab">DIET</span></div>
+            <div class="v">六腳地行獸</div>
+            <p>三色輪替、5 秒重生；追擊、吞下、轉成六色特徵。</p>
+          </div>
+          <div class="pcard" style="--accent:var(--ember)">
+            <div class="ptop"><span class="idx">04</span><span class="lab">BEHAVIOR</span></div>
+            <div class="v">自主漫遊</div>
+            <p>前探避障、繞行、貼石滑行，也能手動或自動狩獵。</p>
+          </div>
+          <div class="pcard" style="--accent:var(--gold)">
+            <div class="ptop"><span class="idx">05</span><span class="lab">GROWTH</span></div>
+            <div class="v">六色特徵 Lv1–5</div>
+            <p>吃同色獵物升級該色；六色滿級 30/30 即完全體。</p>
+          </div>
+          <div class="pcard" style="--accent:var(--purple)">
+            <div class="ptop"><span class="idx">06</span><span class="lab">ENGINE</span></div>
+            <div class="v">即時 WebGL</div>
+            <p>Blender 5.2 建模 × p5.js 逐幀頂點動畫與後製。</p>
+          </div>
+        </div>
+        <div class="profile-quote">玻璃、風暴與記憶的一份生態觀察</div>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="fleft"><span class="fdot"></span><span>ABYSSAL TURING LEVIATHAN · human70</span></div>
+      <span class="pageno">02 / 11</span>
+    </div>
+  </div>
+  <aside class="notes">用六個關鍵字認識牠：雙棲環境、蝠翼流線體、六腳地行獸、自主漫遊、六色成長，以及整條即時 WebGL 管線。本簡報畫面皆取自 human70 的實際運行畫面。</aside>
+</section>
+
+<!-- ══════════ 03 外觀解剖 ══════════ -->
+<section class="slide" data-title="外觀解剖">
+  <div class="pad">
+    <div class="head">
+      <div class="kicker">ANATOMY · 外觀解剖</div>
+      <h2 class="title">為游動而生的程序化身體</h2>
+      <p class="sub">從 Blender 5.2 的模型網格出發，<b>每一幀都在重算頂點、波形與觸手路徑</b>；圖中編號對應右側的五個構造。</p>
+    </div>
+    <div class="anat-grid">
+      <div class="anat-left">
+        <div class="imgcard anat-photo">
+          <img src="assets/anatomy.jpg" alt="深海圖靈利維坦解剖標註">
+          <div class="shade"></div>
+          <div class="topchips"><span class="chip"><span class="dot"></span>ANATOMY MAP</span></div>
+          <span class="pin" style="left:38%;top:48%">01</span>
+          <span class="pin" style="left:53%;top:51%">02</span>
+          <span class="pin" style="left:57%;top:42%">03</span>
+          <span class="pin" style="left:60.5%;top:64%">04</span>
+          <span class="pin em" style="left:51%;top:34.5%">05</span>
+        </div>
+        <div class="stat-row">
+          <div class="stat-box"><div class="sv">2,297</div><div class="sl">本體頂點 · 4,224 三角面</div></div>
+          <div class="stat-box"><div class="sv">49,576</div><div class="sl">全場景頂點 · 74,517 多邊形</div></div>
+          <div class="stat-box"><div class="sv">60<small>FPS</small></div><div class="sl">1920×1080 實測幀率</div></div>
+        </div>
+      </div>
+      <div class="anat-list">
+        <div class="anat-item"><span class="num">01</span><div class="txt"><h4>蝠翼流線軀幹</h4><p>流體波動沿 Y 軸向後傳遞，身體像在水中呼吸。</p></div></div>
+        <div class="anat-item"><span class="num">02</span><div class="txt"><h4>Voronoi 腹膜</h4><p>細胞狀膜面隨時間蠕動，像一層活著的皮膚。</p></div></div>
+        <div class="anat-item"><span class="num">03</span><div class="txt"><h4>電光青複眼</h4><p>貼著頭部表面的發光眼球群，呼吸式脈動。</p></div></div>
+        <div class="anat-item"><span class="num">04</span><div class="txt"><h4>程序化觸手 ×16</h4><p>頭頂環 6、面下腕足 6、腹部垂鬚 4，每幀重算路徑。</p></div></div>
+        <div class="anat-item"><span class="num">05</span><div class="txt"><h4>六色特徵</h4><p>吃出來的背棘、蝠翼、甲殼、背觸手與感應環。</p></div></div>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="fleft"><span class="fdot"></span><span>ANATOMY · BLENDER → WEBGL</span></div>
+      <span class="pageno">03 / 11</span>
+    </div>
+  </div>
+  <aside class="notes">解剖構造：本體 2,297 頂點、4,224 三角面；核心 16 條觸手另外每幀程序化計算。六色特徵是吃出來的，不是預設裝飾。全場景約 4.96 萬頂點、7.45 萬多邊形，1920×1080 實測 60 FPS。</aside>
+</section>
+
+<!-- ══════════ 04 兩種環境 ══════════ -->
+<section class="slide" data-title="兩種環境">
+  <div class="pad">
+    <div class="head">
+      <div class="kicker">TWO HABITATS · 兩種環境</div>
+      <h2 class="title">同一片海床，兩個世界</h2>
+      <p class="sub">從冷藍深海切到紅土逆世界，<b>天空、霧氣、材質與環境生態全部即時重算</b>；用 <b>?env=sea</b> / <b>?env=up</b> 切換。</p>
+    </div>
+    <div class="world-grid">
+      <article class="world-card sea">
+        <div class="world-photo">
+          <img src="assets/sea_world.jpg" alt="深海環境中的深海圖靈利維坦">
+          <div class="wshade"></div>
+          <div class="topline">
+            <span class="chip"><span class="dot"></span>01 · 深海 SEA</span>
+            <span class="chip">?env=sea</span>
+          </div>
+        </div>
+        <div class="world-body">
+          <h3>深海 <small>DEEP SEA</small></h3>
+          <p>110×110 海床沙丘、8 顆半埋礁岩與 300 顆海洋雪；6 道深海底光在大型骨骸與沙丘上緩慢游移，冷藍、安靜、開闊。</p>
+          <div class="world-tags">
+            <span class="wtag">海床沙丘</span><span class="wtag">海洋雪 ×300</span>
+            <span class="wtag">深海底光 ×6</span><span class="wtag">半埋礁岩 ×8</span>
+          </div>
+        </div>
+      </article>
+      <article class="world-card up">
+        <div class="world-photo">
+          <img src="assets/up_world.jpg" alt="逆世界中的深海圖靈利維坦">
+          <div class="wshade"></div>
+          <div class="topline">
+            <span class="chip ember"><span class="dot"></span>02 · 逆世界 UPSIDE DOWN</span>
+            <span class="chip ember">?env=up</span>
+          </div>
+        </div>
+        <div class="world-body">
+          <h3>逆世界 <small>UPSIDE DOWN</small></h3>
+          <p>乾裂暗紅土、枯樹與藤蔓、灰燼與骨骸堆；每 5–13 秒紅色雙閃掃過，遠方巨影撐著風暴光暈，黑塔永遠是剪影。</p>
+          <div class="world-tags">
+            <span class="wtag">紅色雙閃</span><span class="wtag">枯樹藤蔓</span>
+            <span class="wtag">灰燼</span><span class="wtag">遠方巨影</span>
+          </div>
+        </div>
+      </article>
+    </div>
+    <div class="foot">
+      <div class="fleft"><span class="fdot"></span><span>TWO HABITATS · ONE PROCEDURAL WORLD</span></div>
+      <span class="pageno">04 / 11</span>
+    </div>
+  </div>
+  <aside class="notes">兩個世界：深海是 110×110 海床、300 顆海洋雪、6 道深海底光與 8 顆礁岩；逆世界把同一片海床換成乾裂紅土、枯樹藤蔓與約 5–13 秒一次的紅色雙閃，遠處還有撐著風暴光暈的巨影。</aside>
+</section>
+
+<!-- ══════════ 05 六色特徵 ══════════ -->
+<section class="slide" data-title="六色特徵">
+  <div class="pad">
+    <div class="head">
+      <div class="kicker">SIX-COLOR EVOLUTION · 六色特徵</div>
+      <h2 class="title">吃出來的進化：六色特徵</h2>
+      <p class="sub">吞下同色地行獸 → 解鎖 <b>Lv1</b>，重複強化至 <b>Lv5</b>；六色分開累積，全部滿級 <b>30/30</b> 即「完全體」。</p>
+    </div>
+    <div class="trait-grid">
+      <div class="trait-left">
+        <div class="imgcard trait-photo">
+          <img src="assets/traits_lv2.jpg" alt="六色特徵全開示意">
+          <div class="shade"></div>
+          <div class="topchips"><span class="chip"><span class="dot"></span>SIX TRAITS · ALL ON</span></div>
+          <div class="cap">
+            <h3>六色全開 · Lv2 示意</h3>
+            <p>紅背棘、藍蝠翼、綠甲殼、黃狂暴、紫觸手、青感應環</p>
+          </div>
+        </div>
+        <div class="trait-strip">
+          <h4>六色各自累積，全部滿級 = 完全體 <span>LV1 → LV5</span></h4>
+          <div class="level-row">
+            <div class="lvl" style="--c:#ff5a70"><span class="dot"></span>紅<span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></div>
+            <div class="lvl" style="--c:#67aaff"><span class="dot"></span>藍<span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></div>
+            <div class="lvl" style="--c:#62df8c"><span class="dot"></span>綠<span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></div>
+            <div class="lvl" style="--c:#ffd166"><span class="dot"></span>黃<span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></div>
+            <div class="lvl" style="--c:#c58cff"><span class="dot"></span>紫<span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></div>
+            <div class="lvl" style="--c:#62efff"><span class="dot"></span>青<span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></div>
+          </div>
+          <p>吃掉同色地行獸 → 該色 +1；每次升級都會在身體上長出新構造。圖示為六色 Lv2。</p>
+        </div>
+      </div>
+      <div class="trait-side">
+        <div class="trait red">
+          <div class="t-top"><span class="t-en">RED · SPINES</span><span class="t-lv">Lv1 → 5</span></div>
+          <div class="t-name">背脊尖刺</div>
+          <p>背棘生長、加粗，強化防禦輪廓與剪影。</p>
+          <div class="t-prog"><span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span>Lv2 / 5</span></div>
+        </div>
+        <div class="trait blue">
+          <div class="t-top"><span class="t-en">BLUE · WINGS</span><span class="t-lv">Lv1 → 5</span></div>
+          <div class="t-name">蝠翼展開</div>
+          <p>翼膜展開更大、更完整，讓蝠翼輪廓更寬。</p>
+          <div class="t-prog"><span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span>Lv2 / 5</span></div>
+        </div>
+        <div class="trait green">
+          <div class="t-top"><span class="t-en">GREEN · CARAPACE</span><span class="t-lv">Lv1 → 5</span></div>
+          <div class="t-name">甲殼硬化</div>
+          <p>軀幹甲殼增厚，板節紋理更明顯。</p>
+          <div class="t-prog"><span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span>Lv2 / 5</span></div>
+        </div>
+        <div class="trait yellow">
+          <div class="t-top"><span class="t-en">YELLOW · FRENZY</span><span class="t-lv">Lv1 → 5</span></div>
+          <div class="t-name">疾走狂暴</div>
+          <p>地面移動速度提升：Lv1 ×1.18 → Lv5 ×1.8。</p>
+          <div class="t-prog"><span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span>Lv2 / 5</span></div>
+        </div>
+        <div class="trait purple">
+          <div class="t-top"><span class="t-en">PURPLE · DORSAL</span><span class="t-lv">Lv1 → 5</span></div>
+          <div class="t-name">背觸手增生</div>
+          <p>Lv1 先從尾端長出 6 條，滿級 14 條。</p>
+          <div class="t-prog"><span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span>Lv2 / 5</span></div>
+        </div>
+        <div class="trait teal">
+          <div class="t-top"><span class="t-en">CYAN · SENSE</span><span class="t-lv">Lv1 → 5</span></div>
+          <div class="t-name">獵殺感應</div>
+          <p>青色掃描光束與獵物腳下的感應環。</p>
+          <div class="t-prog"><span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span>Lv2 / 5</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="fleft"><span class="fdot"></span><span>SIX-COLOR EVOLUTION · 30/30 COMPLETE FORM</span></div>
+      <span class="pageno">05 / 11</span>
+    </div>
+  </div>
+  <aside class="notes">六色特徵：吃同色地行獸，就讓對應顏色升一級，最高 Lv5。紅是背棘、藍是蝠翼、綠是甲殼、黃是地面速度、紫是從背脊長出的背觸手、青是掃描光束與感應環。六色全部滿級就是 30/30「完全體」。</aside>
+</section>
+
+<!-- ══════════ 06 狩獵循環 ══════════ -->
+<section class="slide" data-title="狩獵循環">
+  <div class="pad">
+    <div class="head">
+      <div class="kicker">PREDATION LOOP · 狩獵循環</div>
+      <h2 class="title">從追擊到整隻吞下</h2>
+      <p class="sub">手動按 <b>F</b>，或讓自動演化接管——<b>同一套追擊、吞食與升級流程</b>；獵物是住在海床上的六腳地行獸。</p>
+    </div>
+    <div class="pred-grid">
+      <div class="pred-left">
+        <div class="imgcard">
+          <img src="assets/walker.jpg" alt="六腳地行獸">
+          <div class="shade"></div>
+          <div class="topchips">
+            <span class="chip ember"><span class="dot"></span>PREY · GROUNDWALKER</span>
+            <span class="chip">三色輪替</span>
+          </div>
+          <div class="cap">
+            <h3>六腳地行獸</h3>
+            <p>交替三角步態、走停嗅聞，同伴保持約 2.2 距離；被追時轉身狂奔、附近夥伴四散。</p>
+          </div>
+        </div>
+      </div>
+      <div class="pred-right">
+        <div class="step">
+          <div class="sn">01</div>
+          <div class="stxt"><h4>鎖定 <span>LOCK ON</span></h4><p>利維坦挑選最近的活獵物；被追的那隻轉身狂奔，附近同伴四散。</p></div>
+        </div>
+        <div class="step">
+          <div class="sn">02</div>
+          <div class="stxt"><h4>俯衝 <span>DIVE ×2.6</span></h4><p>速度 ×2.6、轉速加快、壓低高度逼近；20 秒內沒抓到就放棄。</p></div>
+        </div>
+        <div class="step hot">
+          <div class="sn">03</div>
+          <div class="stxt"><h4>吞下 <span>SWALLOW 0.85s</span></h4><p>整隻縮到 5% 吸進嘴裡、翻滾入喉，嘴邊爆出餘燼；對應顏色 +1。</p></div>
+        </div>
+        <div class="step">
+          <div class="sn">04</div>
+          <div class="stxt"><h4>重生 <span>RESPAWN 5s</span></h4><p>5 秒後在遠處重生，輪到下一種顏色；捕食後冷卻 10 秒。</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="fleft"><span class="fdot"></span><span>PREDATION LOOP · F = MANUAL HUNT</span></div>
+      <span class="pageno">06 / 11</span>
+    </div>
+  </div>
+  <aside class="notes">捕食循環：利維坦挑最近的獵物，俯衝時速度 ×2.6、轉速加快；0.85 秒把整隻吞下，獵物 5 秒後在遠處重生並輪替顏色，捕食後有 10 秒冷卻。GroundWalker 有三隻，六腳交替三角步態，同伴會保持距離。</aside>
+</section>
+
+<!-- ══════════ 07 自動演化 ══════════ -->
+<section class="slide" data-title="自動演化">
+  <div class="pad">
+    <div class="head">
+      <div class="kicker">HUMAN70 · AUTO EVOLUTION</div>
+      <h2 class="title">自動演化：不用按鍵，也會自己變強</h2>
+      <p class="sub">一般觀看模式<b>預設開啟</b>：先觀察 6 秒，再挑目前等級最低的顏色獵物，讓六色均衡成長。</p>
+    </div>
+    <div class="auto-grid">
+      <div class="auto-left">
+        <div class="auto-steps">
+          <div class="astep" data-step="01">
+            <div class="al">OBSERVE</div>
+            <h4>觀察 6 秒</h4>
+            <p>開場先不撲獵物，讓三隻地行獸與場景穩定下來。</p>
+          </div>
+          <div class="astep" data-step="02">
+            <div class="al">PICK</div>
+            <h4>選最低等級顏色</h4>
+            <p>六色中挑等級最低者；同級挑最近，避開上一隻吃過的顏色。</p>
+          </div>
+          <div class="astep" data-step="03">
+            <div class="al">HUNT</div>
+            <h4>追擊 → 吞食</h4>
+            <p>走原版鎖定、俯衝、吞食流程；成功後該色 +1，進入冷卻。</p>
+          </div>
+          <div class="astep" data-step="04">
+            <div class="al">REPEAT</div>
+            <h4>冷卻 → 下一輪</h4>
+            <p>冷卻 10 秒；沒有獵物就等待，不憑空生成。深海環境自動休眠。</p>
+          </div>
+        </div>
+        <div class="auto-progress">
+          <div class="ap-head">
+            <h3>六色進度：12 餐後<small>12 AUTO MEALS · BALANCED GROWTH</small></h3>
+            <div class="big">12 / 30<small> LEVELS</small></div>
+          </div>
+          <div class="sixbars">
+            <div class="sbar" style="--c:#ff5a70"><div class="blocks"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><div class="sl"><b>紅</b><span>Lv2</span></div></div>
+            <div class="sbar" style="--c:#67aaff"><div class="blocks"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><div class="sl"><b>藍</b><span>Lv2</span></div></div>
+            <div class="sbar" style="--c:#62df8c"><div class="blocks"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><div class="sl"><b>綠</b><span>Lv2</span></div></div>
+            <div class="sbar" style="--c:#ffd166"><div class="blocks"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><div class="sl"><b>黃</b><span>Lv2</span></div></div>
+            <div class="sbar" style="--c:#c58cff"><div class="blocks"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><div class="sl"><b>紫</b><span>Lv2</span></div></div>
+            <div class="sbar" style="--c:#62efff"><div class="blocks"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><div class="sl"><b>青</b><span>Lv2</span></div></div>
+          </div>
+          <div class="states">
+            <span class="st">觀察 6s</span><span class="st cur">自動追擊</span><span class="st">冷卻 10s</span>
+            <span class="st">等待獵物</span><span class="st">深海休眠</span><span class="st">完全體 30/30</span>
+          </div>
+        </div>
+      </div>
+      <div class="auto-right">
+        <div class="result-card">
+          <div class="rl">LIVE TEST · PROBE_AUTO_MULTI70</div>
+          <div class="rbig"><b>12</b><span>次自動吞食</span><em>43.4s</em></div>
+          <p>六色最終 <b>2,2,2,2,2,2</b> — 每色剛好 Lv2，總計 12/30；自動挑色成功維持平衡。</p>
+        </div>
+        <div class="rule-card">
+          <h4>預設節奏 <small>AUTO RULES</small></h4>
+          <div class="rules">
+            <div class="rule">一般觀看模式預設開啟，先觀察 6 秒。</div>
+            <div class="rule">選目前等級最低的顏色；同級挑最近。</div>
+            <div class="rule">避開上一隻吃過的顏色（+120 懲罰）。</div>
+            <div class="rule">沒有獵物就等待，不憑空生成。</div>
+            <div class="rule">30/30 完全體停止；深海自動休眠。</div>
+          </div>
+          <div class="rule-callout">
+            <div class="hue-dots"><i class="weak" style="--c:#ffd166"></i><i style="--c:#ff5a70"></i><i style="--c:#67aaff"></i><i style="--c:#62df8c"></i><i style="--c:#c58cff"></i><i style="--c:#62efff"></i></div>
+            <span>先補最弱的一色，避免連續吃同一色。</span>
+          </div>
+        </div>
+        <div class="ctrl-card">
+          <h4>控制與參數 <small>CONTROLS</small></h4>
+          <div class="ctrl-row">
+            <span class="kbd"><b>E</b> / 按鈕 開關</span>
+            <span class="kbd"><b>?auto=1</b></span>
+            <span class="kbd"><b>?auto=0</b></span>
+            <span class="kbd"><b>?autodelay=N</b></span>
+          </div>
+          <div class="ctrl-note">除錯參數預設關閉自動；關閉只中止自動追擊，手動 F 仍可用。</div>
+        </div>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="fleft"><span class="fdot"></span><span>AUTO EVOLUTION · HUMAN70</span></div>
+      <span class="pageno">07 / 11</span>
+    </div>
+  </div>
+  <aside class="notes">自動演化是 human70 的重點：一般觀看模式預設開啟，先觀察 6 秒，再挑目前等級最低的顏色；同級挑最近，並避開上一隻吃過的顏色。實測 12 次自動吞食後，六色剛好都是 Lv2，花 43.4 秒。按 E 或畫面上的自動按鈕可切換。</aside>
+</section>
+
+<!-- ══════════ 08 移動與避障 ══════════ -->
+<section class="slide" data-title="移動與避障">
+  <div class="pad">
+    <div class="head">
+      <div class="kicker">AUTONOMY &amp; STEERING · 移動與避障</div>
+      <h2 class="title">大型身體的優雅移動學</h2>
+      <p class="sub">自主漫遊、前探避障、繞行側遲滯與貼石滑行——<b>不 U 轉、不抖動、不原地停頓</b>。</p>
+    </div>
+    <div class="move-grid">
+      <div class="move-left">
+        <div class="diagram">
+          <svg viewBox="0 0 760 466" role="img" aria-label="前探避障與繞行示意圖">
+            <defs>
+              <pattern id="dgrid" width="38" height="38" patternUnits="userSpaceOnUse">
+                <path d="M38 0H0V38" fill="none" stroke="rgba(158,222,235,.07)" stroke-width="1"/>
+              </pattern>
+              <radialGradient id="rockGrad" cx="36%" cy="30%" r="72%">
+                <stop offset="0%" stop-color="#5a4a42"/><stop offset="52%" stop-color="#352a27"/><stop offset="100%" stop-color="#160f0e"/>
+              </radialGradient>
+              <linearGradient id="pathGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#62efff"/><stop offset="100%" stop-color="#ffd166"/>
+              </linearGradient>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0L10 5L0 10z" fill="#ffd166"/>
+              </marker>
+              <marker id="arrc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M0 0L10 5L0 10z" fill="rgba(125,239,255,.55)"/>
+              </marker>
+            </defs>
+            <rect x="0" y="0" width="760" height="466" fill="url(#dgrid)"/>
+            <circle cx="614" cy="238" r="92" fill="none" stroke="rgba(255,128,91,.24)" stroke-width="1" stroke-dasharray="4 8"/>
+            <circle cx="614" cy="238" r="66" fill="url(#rockGrad)" stroke="rgba(255,160,125,.38)" stroke-width="1.2"/>
+            <path d="M578 196c14-9 38-7 50 3M570 246c20-6 44-2 58 8M596 280c12 5 26 5 38 1" fill="none" stroke="rgba(255,192,165,.24)" stroke-width="2" stroke-linecap="round"/>
+            <text x="614" y="336" text-anchor="middle" fill="rgba(255,196,168,.72)" font-family="'SF Mono',monospace" font-size="11" letter-spacing="2">OBSTACLE</text>
+            <text x="614" y="353" text-anchor="middle" fill="rgba(190,218,224,.46)" font-family="'PingFang TC',sans-serif" font-size="12">礁岩 / 枯樹 / 巨影腿腳</text>
+
+            <g stroke="rgba(125,239,255,.22)" stroke-width="1" stroke-dasharray="3 7">
+              <line x1="190" y1="238" x2="538" y2="82"/>
+              <line x1="190" y1="238" x2="568" y2="120"/>
+              <line x1="190" y1="238" x2="596" y2="164"/>
+              <line x1="190" y1="238" x2="608" y2="214"/>
+              <line x1="190" y1="238" x2="608" y2="268"/>
+              <line x1="190" y1="238" x2="588" y2="318"/>
+              <line x1="190" y1="238" x2="554" y2="364"/>
+              <line x1="190" y1="238" x2="506" y2="400"/>
+            </g>
+            <g fill="rgba(125,239,255,.4)">
+              <circle cx="538" cy="82" r="2.2"/><circle cx="568" cy="120" r="2.2"/><circle cx="596" cy="164" r="2.2"/>
+              <circle cx="608" cy="214" r="2.2"/><circle cx="608" cy="268" r="2.2"/><circle cx="588" cy="318" r="2.2"/>
+              <circle cx="554" cy="364" r="2.2"/><circle cx="506" cy="400" r="2.2"/>
+            </g>
+            <text x="336" y="344" fill="rgba(125,239,255,.56)" font-family="'SF Mono',monospace" font-size="11" letter-spacing="2">15 CANDIDATE HEADINGS</text>
+
+            <path d="M188 238 C 330 236, 434 128, 666 104" fill="none" stroke="url(#pathGrad)" stroke-width="2.4" stroke-linecap="round" marker-end="url(#arr)" opacity=".95"/>
+            <circle cx="322" cy="211" r="4" fill="#07131c" stroke="#62efff" stroke-width="1.5"/>
+            <circle cx="468" cy="146" r="4" fill="#07131c" stroke="#9cefff" stroke-width="1.5"/>
+            <circle cx="566" cy="118" r="4" fill="#07131c" stroke="#ffd166" stroke-width="1.5"/>
+            <text x="306" y="196" fill="rgba(180,246,255,.76)" font-family="'SF Mono',monospace" font-size="10">0.25s</text>
+            <text x="455" y="132" fill="rgba(180,246,255,.76)" font-family="'SF Mono',monospace" font-size="10">0.9s</text>
+            <text x="556" y="104" fill="rgba(255,220,145,.85)" font-family="'SF Mono',monospace" font-size="10">1.8s</text>
+            <text x="452" y="84" fill="rgba(255,220,145,.88)" font-family="'PingFang TC',sans-serif" font-size="13" letter-spacing="1">已選：左側繞行</text>
+
+            <path d="M180 238 C166 222 142 212 112 210 C82 208 50 198 18 186 C52 210 70 226 76 238 C70 250 52 266 18 290 C50 278 82 268 112 266 C142 264 166 254 180 238 Z" fill="rgba(125,239,255,.12)" stroke="rgba(125,239,255,.72)" stroke-width="1.2"/>
+            <path d="M112 250c-10 20-22 40-36 54M112 226c-12-18-20-34-28-50M142 258c-2 20-8 36-16 48" fill="none" stroke="rgba(197,140,255,.34)" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="170" cy="234" r="2.8" fill="#d8fcff"/>
+            <text x="98" y="330" fill="rgba(190,245,252,.72)" font-family="'PingFang TC',sans-serif" font-size="13" letter-spacing="1">利維坦</text>
+            <line x1="126" y1="312" x2="146" y2="276" stroke="rgba(125,239,255,.28)" stroke-width="1"/>
+            <text x="614" y="382" text-anchor="middle" fill="rgba(255,196,168,.62)" font-family="'PingFang TC',sans-serif" font-size="12">貼石滑行 · 保持 95% 位移</text>
+          </svg>
+        </div>
+        <div class="formula-row">
+          <div class="formula"><b>0.25 / 0.9 / 1.8s</b><span>前探取樣三個時間點</span></div>
+          <div class="formula"><b>±0.65</b><span>同側加權／對側抑制，遲滯鎖邊</span></div>
+          <div class="formula"><b>85% → 95%</b><span>滑行觸發與補償目標位移</span></div>
+        </div>
+      </div>
+      <div class="move-right">
+        <div class="m-list">
+          <div class="mitem"><span class="mi">01</span><div><h4>正弦漫遊 <span>SINE WANDER</span></h4><p>深度在 −9.2 ~ −1.6 之間起伏，水平邊界 34；入彎側傾、上浮抬頭、下潛低頭。</p></div></div>
+          <div class="mitem"><span class="mi">02</span><div><h4>前探避障 <span>LOOKAHEAD</span></h4><p>前方一次取樣 15 個候選航向，在 0.25 / 0.9 / 1.8 秒後比較最小淨空。</p></div></div>
+          <div class="mitem"><span class="mi">03</span><div><h4>遲滯鎖邊 <span>HYSTERESIS</span></h4><p>選定左／右後，同側 +0.65、對側 −0.65；不會每幀翻面，也不抖動。</p></div></div>
+          <div class="mitem"><span class="mi">04</span><div><h4>貼石滑行 <span>TANGENT SLIDE</span></h4><p>位移掉到 85% 即沿切線補到 95%，再迭代推開重疊；不抖停、不穿模。</p></div></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric cy"><b>0</b><span>轉向翻轉 / 60 秒實測</span></div>
+          <div class="metric"><b>0</b><span>停頓幀 / 3,596 幀</span></div>
+          <div class="metric em"><b>0.608</b><span>最小淨空 / 60 秒實測</span></div>
+        </div>
+        <div class="metric-note">真實岩石：9.75s 繞過 · 硬推 0 幀 · dpr2 59.6 FPS / 16.77ms</div>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="fleft"><span class="fdot"></span><span>STEERING &amp; OBSTACLE AVOIDANCE · 60s AUDIT</span></div>
+      <span class="pageno">08 / 11</span>
+    </div>
+  </div>
+  <aside class="notes">移動不是直線：利維坦用正弦波漫遊，前方一次取樣 15 個候選航向，選定左或右後用遲滯鎖定；貼到障礙物時沿切線滑行，保持 95% 位移。60 秒實際幀測試中轉向翻轉 0、停頓 0，最小淨空 0.608。</aside>
+</section>
+
+<!-- ══════════ 09 聲音與畫面 ══════════ -->
+<section class="slide" data-title="聲音與畫面">
+  <div class="pad">
+    <div class="head">
+      <div class="kicker">PROCEDURAL SENSES · 聲音與畫面</div>
+      <h2 class="title">沒有音檔，卻有整片深海</h2>
+      <p class="sub">聲音與畫面質感都在瀏覽器裡即時生成——<b>零外部音訊素材、零預錄動畫</b>，全部由程式碼當場合成。</p>
+    </div>
+    <div class="av-grid">
+      <div class="audio-card">
+        <div class="audio-head">
+          <div>
+            <h3>Web Audio 即時合成</h3>
+            <p>牠的每一聲嘶吼、咬合與吞嚥，都是即時排程的振盪器與噪聲。</p>
+          </div>
+          <span class="chip"><span class="dot"></span>0 AUDIO FILES</span>
+        </div>
+        <div class="wave">
+          <svg id="waveBars" viewBox="0 0 700 104" preserveAspectRatio="none" aria-label="叫聲波形示意"></svg>
+          <span class="wstats">ROAR · PEAK 0.432 · RMS 0.087 · 1.54s</span>
+        </div>
+        <div class="snd-list">
+          <div class="snd" style="--sc:#62efff"><span class="sk">生物嘶吼</span><span class="sv">鋸齒波下滑＋氣聲帶通＋次低音＋13–21Hz 抖動＋tanh 削波，按 F 捕食時播放。</span></div>
+          <div class="snd" style="--sc:#ff805b"><span class="sk">咬擊</span><span class="sv">0.5 秒短促高頻嘶吼，地行獸被咬住或觸手纏住時觸發。</span></div>
+          <div class="snd" style="--sc:#c58cff"><span class="sk">扭塑膠聲</span><span class="sv">密集噼啪（帶通白噪）＋高 Q 啾鳴頻率階梯＋低鳴底層，吞食過程 0.85s。</span></div>
+          <div class="snd" style="--sc:#ffd166"><span class="sk">吞食爆響</span><span class="sv">18 連爆裂＋120→38Hz 低鳴「咕」，整隻吞下瞬間炸開。</span></div>
+          <div class="snd" style="--sc:#62df8c"><span class="sk">進化嘶吼</span><span class="sv">1.7 秒身體重組扭聲＋1 秒後接一聲嘶吼，每次六色升級播放。</span></div>
+        </div>
+      </div>
+      <div class="vis-col">
+        <div class="imgcard vis-photo">
+          <img src="assets/head.jpg" alt="電光青複眼與掃描光束特寫">
+          <div class="shade"></div>
+          <div class="topchips">
+            <span class="chip"><span class="dot"></span>REALTIME RENDER</span>
+            <span class="chip ember"><span class="dot"></span>2× SUPERSAMPLING</span>
+          </div>
+          <div class="cap">
+            <h3>電光青複眼與掃描光束</h3>
+            <p>2× 超取樣畫進 framebuffer，再統一上 Bloom、色散與底片顆粒。</p>
+          </div>
+        </div>
+        <div class="fx-card">
+          <div class="fx-row">
+            <div class="fxlab">POST</div>
+            <div class="tags">
+              <span class="tag cy">Bloom</span><span class="tag cy">FXAA</span><span class="tag cy">ACES</span>
+              <span class="tag">色散 CA</span><span class="tag">銳化</span><span class="tag">暗角</span><span class="tag">底片顆粒</span>
+            </div>
+          </div>
+          <div class="fx-row">
+            <div class="fxlab">MATERIAL</div>
+            <div class="tags">
+              <span class="tag em">程序化微觀凹凸</span><span class="tag em">Blinn-Phong</span><span class="tag">假 AO</span>
+              <span class="tag">半球環境光</span><span class="tag">世界座標霧</span>
+            </div>
+          </div>
+          <div class="fx-flow"><span>3D 場景</span><i>→</i><span>2× framebuffer</span><i>→</i><span>後製 shader</span><i>→</i><span>16:9 畫布</span></div>
+          <div class="fx-note">畫質可調：<b>?ss=1</b> 關閉超取樣省效能，<b>?post=0</b> 直接渲染做 A/B 比較。</div>
+        </div>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="fleft"><span class="fdot"></span><span>PROCEDURAL AUDIO &amp; IMAGE · ZERO ASSETS</span></div>
+      <span class="pageno">09 / 11</span>
+    </div>
+  </div>
+  <aside class="notes">沉浸感來自合成，不是素材堆疊：音效全部由 Web Audio 即時生成，包含生物嘶吼、咬擊、扭塑膠聲、吞食爆響與進化嘶吼；叫聲實測 1.54 秒、峰值 0.432、RMS 0.087。畫面先做 2× 超取樣，再進 framebuffer 上 Bloom、FXAA、ACES、色散、銳化、暗角與底片顆粒。</aside>
+</section>
+
+<!-- ══════════ 10 技術內核 ══════════ -->
+<section class="slide" data-title="技術內核">
+  <div class="pad">
+    <div class="head">
+      <div class="kicker">TECH PIPELINE · 技術內核</div>
+      <h2 class="title">從 Blender 到瀏覽器</h2>
+      <p class="sub">同一份模型資料，一條可重現的程序化生物管線；<b>渲染、行為與聲音都留在客戶端即時計算</b>。</p>
+    </div>
+    <div class="pipeline">
+      <div class="pipe">
+        <div class="pnum">01</div>
+        <div class="pen">MODEL</div>
+        <h3>Blender 5.2 × Python</h3>
+        <p>程序化建模與世界資產：本體、六腳地行獸、海床、礁岩與環境材質。</p>
+        <code>models/leviathan.obj</code>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe">
+        <div class="pnum">02</div>
+        <div class="pen">LOAD</div>
+        <h3>p5.js WEBGL 載入</h3>
+        <p>一次載入頂點、三角面、顏色與世界座標矩陣，建立可即時變形的網格。</p>
+        <code>data/leviathan.js · data/env.js</code>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe">
+        <div class="pnum">03</div>
+        <div class="pen">ANIMATE</div>
+        <h3>每幀頂點動畫</h3>
+        <p>流體波形、Voronoi 腹膜、16 條觸手路徑、六色特徵與姿態矩陣。</p>
+        <code>leviathan.js · walker.js</code>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe">
+        <div class="pnum">04</div>
+        <div class="pen">RENDER</div>
+        <h3>Framebuffer 後製</h3>
+        <p>2× 超取樣 → Bloom / FXAA / ACES / 色散 / 顆粒，再輸出到 16:9 畫布。</p>
+        <code>post.js · sketch.js</code>
+      </div>
+    </div>
+    <div class="tech-bottom">
+      <div class="tcard">
+        <h4>模組地圖 <small>MODULES</small></h4>
+        <div class="modlist">
+          <div class="mod"><code>leviathan.js</code><span>本體、漫遊、著色器、六色與自動演化</span></div>
+          <div class="mod"><code>walker.js</code><span>地行獸 AI、步態、吞食與重生</span></div>
+          <div class="mod"><code>sketch.js</code><span>攝影機、HUD、環境、輸入與網址參數</span></div>
+          <div class="mod"><code>post.js</code><span>framebuffer 後製管線</span></div>
+          <div class="mod"><code>audio.js</code><span>Web Audio 即時音效合成</span></div>
+        </div>
+      </div>
+      <div class="tcard">
+        <h4>即時規模 <small>REALTIME SCALE</small></h4>
+        <div class="scale-grid">
+          <div class="sg"><b>49,576</b><span>全場景頂點</span></div>
+          <div class="sg"><b>74,517</b><span>全場景多邊形</span></div>
+          <div class="sg"><b>60<small> FPS</small></b><span>1920×1080 實測</span></div>
+          <div class="sg"><b>59.6<small> FPS</small></b><span>dpr2 3200×1800</span></div>
+        </div>
+        <div class="mini-note">本體 2,297 頂點 / 4,224 三角面 · 幀時 16.77ms</div>
+      </div>
+      <div class="tcard">
+        <h4>可靠性 <small>RELIABILITY</small></h4>
+        <ul class="tlist">
+          <li>版本同步：五個 script 皆 <b>?v=human70</b></li>
+          <li>2× 超取樣 + 自適應解析度</li>
+          <li>深海 / 逆世界即時切換</li>
+          <li>零音檔 Web Audio 合成</li>
+          <li><b>?ss=1</b> / <b>?post=0</b> 可關閉或做 A/B</li>
+          <li>無外部服務，本地 p5.js 即可跑</li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="fleft"><span class="fdot"></span><span>BLENDER → DATA → P5.JS → FRAMEBUFFER</span></div>
+      <span class="pageno">10 / 11</span>
+    </div>
+  </div>
+  <aside class="notes">技術內核是一條清楚的管線：Blender 5.2 用 Python 程序化建模，資料輸出成 data/leviathan.js 與 env.js；p5.js WEBGL 載入頂點與三角面，每幀重算波形、腹膜、觸手、六色與姿態；最後進 framebuffer 做超取樣與後製。全場景 49,576 頂點、74,517 多邊形，dpr2 下仍有 59.6 FPS。</aside>
+</section>
+
+<!-- ══════════ 11 線上觀察 ══════════ -->
+<section class="slide close" data-title="線上觀察">
+  <img class="bgimg" src="assets/hero_default.jpg" alt="">
+  <div class="shade"></div>
+  <div class="left">
+    <div class="kicker">ONLINE EXHIBIT · 互動 3D</div>
+    <h2 class="title">線上觀察</h2>
+    <p class="sub">打開瀏覽器，遇見這隻會自己狩獵、自己演化的深海生物。</p>
+    <div class="urlbox">
+      <div class="ul">LIVE URL</div>
+      <div class="u">kimihsu58.github.io/post-future-creature/</div>
+      <div class="us">16:9 即時 WebGL · 建議使用桌面版 Chrome / Edge</div>
+    </div>
+    <div class="ctrl-block">
+      <div class="block-lab">操作 CONTROLS</div>
+      <div class="key-grid">
+        <div class="keycard"><span class="k">拖曳</span><span class="kt">自由環視</span></div>
+        <div class="keycard"><span class="k">滾輪</span><span class="kt">縮放距離</span></div>
+        <div class="keycard"><span class="k">空白</span><span class="kt">暫停 / 繼續</span></div>
+        <div class="keycard"><span class="k">R</span><span class="kt">重置視角</span></div>
+        <div class="keycard"><span class="k">F</span><span class="kt">手動捕食</span></div>
+        <div class="keycard"><span class="k">E</span><span class="kt">自動演化</span></div>
+        <div class="keycard"><span class="k">M</span><span class="kt">音效開關</span></div>
+        <div class="keycard"><span class="k">右鍵</span><span class="kt">平移視角</span></div>
+      </div>
+    </div>
+    <div class="ctrl-block">
+      <div class="block-lab">網址參數 URL PARAMS</div>
+      <div class="param-row">
+        <span class="param">?env=sea</span><span class="param">?env=up</span>
+        <span class="param">?mut=red:4,blue:4,...</span><span class="param">?auto=0</span>
+        <span class="param">?autodelay=3</span>
+      </div>
+    </div>
+  </div>
+  <div class="browser">
+    <div class="bar">
+      <div class="dots"><i></i><i></i><i></i></div>
+      <div class="url">https://kimihsu58.github.io/post-future-creature/</div>
+    </div>
+    <img src="assets/ui_default.jpg" alt="human70 預設 HUD 畫面">
+  </div>
+  <div class="close-stats">
+    <div class="cstat"><b>v70 <small>✓ human70</small></b><span>五個 script 版本同步</span></div>
+    <div class="cstat"><b>60 <small>FPS</small></b><span>1920×1080 即時渲染</span></div>
+    <div class="cstat"><b>6 <small>COLORS</small></b><span>自動演化 · 30/30 完全體</span></div>
+  </div>
+  <div class="close-note"><span><b>?env=up</b> 預設逆世界觀測</span><span>DRAG TO EXPLORE · v70 ✓</span></div>
+  <div class="close-quote">玻璃、風暴與記憶的一份生態觀察</div>
+  <div class="foot">
+    <div class="fleft"><span class="fdot"></span><span>ABYSSAL TURING LEVIATHAN · 2026</span></div>
+    <span class="pageno">11 / 11</span>
+  </div>
+  <aside class="notes">最後，直接在瀏覽器裡線上觀察：左鍵拖曳可自由環視，右鍵平移，滾輪縮放；空白鍵暫停，R 重置，F 手動捕食，E 切換自動演化，M 開關音效。也可以用網址參數切換深海、逆世界、六色等級與自動演化節奏。</aside>
+</section>
+
+</div>
+<div id="deck-hint"><span><b>← →</b> 切換</span><span class="hpage" id="hint-page">01 / 11</span><span><b>F</b> 全螢幕</span></div>
+<script>
+(function(){
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var cur = 0;
+  var params = new URLSearchParams(location.search);
+  if (params.has('capture')) document.body.classList.add('capture');
+  function fit(){
+    if (document.body.classList.contains('capture')) { document.documentElement.style.setProperty('--deck-scale', 1); return; }
+    var s = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+    document.documentElement.style.setProperty('--deck-scale', Math.max(0.1, s));
+  }
+  function show(i, updateHash){
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach(function(s, j){ s.classList.toggle('active', j === cur); });
+    var pg = document.getElementById('hint-page');
+    if (pg) pg.textContent = String(cur + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0');
+    if (updateHash !== false) { try { history.replaceState(null, '', '#' + (cur + 1)); } catch(e) { location.hash = String(cur + 1); } }
+  }
+  window.showSlide = show;
+  window.getDeckNotes = function(){ return slides.map(function(s){ var n = s.querySelector('.notes'); return n ? n.textContent.trim() : ''; }); };
+  window.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); show(cur + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); show(cur - 1); }
+    else if (e.key === 'Home') { e.preventDefault(); show(0); }
+    else if (e.key === 'End') { e.preventDefault(); show(slides.length - 1); }
+    else if (e.key === 'f' || e.key === 'F') {
+      if (document.fullscreenElement) { document.exitFullscreen && document.exitFullscreen(); }
+      else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen(); }
+    }
+  });
+  window.addEventListener('resize', fit);
+  fit();
+  var p = parseInt(params.get('slide'), 10);
+  if (p) show(p - 1, false);
+  else { var h = parseInt((location.hash || '').replace('#', ''), 10); show(h ? h - 1 : 0, false); }
+  var hideT = null;
+  function dimLater(){ document.body.classList.remove('dimhint'); clearTimeout(hideT); hideT = setTimeout(function(){ document.body.classList.add('dimhint'); }, 5200); }
+  window.addEventListener('mousemove', dimLater); window.addEventListener('keydown', dimLater); dimLater();
+
+  // deterministic waveform bars for slide 09
+  var wave = document.getElementById('waveBars');
+  if (wave) {
+    var seed = 20261217, out = '';
+    function rnd(){ seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    for (var i = 0; i < 68; i++) {
+      var env = Math.pow(Math.sin(Math.PI * i / 67), 0.55);
+      var v = 0.18 + 0.82 * Math.abs(Math.sin(i * 0.47 + 0.9)) * Math.pow(Math.abs(Math.sin(i * 0.13 + 0.4)), 0.55);
+      var h = Math.max(4, v * env * (0.55 + 0.45 * rnd()) * 88);
+      var col = (i % 13 === 0) ? ('255,198,130,' + (0.32 + 0.45 * env).toFixed(2)) : ('125,239,255,' + (0.24 + 0.48 * env).toFixed(2));
+      out += '<rect x="' + (i * 10.2 + 2).toFixed(1) + '" y="' + (52 - h / 2).toFixed(1) + '" width="3.2" height="' + h.toFixed(1) + '" rx="1.6" fill="rgba(' + col + ')"/>';
+    }
+    wave.innerHTML = out;
+  }
+})();
+</script>
+</body>
+</html>

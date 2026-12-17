@@ -19,6 +19,13 @@ Voronoi 腹膜蠕動、生物螢光發光，並**自主漫遊一整片環境**�
 
 **https://kimihsu58.github.io/post-future-creature/**
 
+## 生物簡報
+
+11 頁 16:9 簡報（外觀、棲地、六色特徵、狩獵、自動演化、移動避障、聲音、技術與線上觀賞）：
+
+- [網頁版簡報](presentation/index.html) ・ [PDF](presentation/abyssal-leviathan-presentation.pdf) ・ [PPTX](presentation/abyssal-leviathan-presentation.pptx)
+- 檔案與操作說明：[`presentation/README.md`](presentation/README.md)
+
 ## 怎麼跑
 
 ```bash
