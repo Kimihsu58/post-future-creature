@@ -114,6 +114,16 @@ canvas { display: block; }
   transform: translateY(-1px);
 }
 .btn:active { transform: translateY(0); }
+.btn.on {
+  color: var(--ember-hi);
+  border-color: rgba(255, 196, 145, .65);
+  background: rgba(72, 35, 24, .55);
+}
+#btn-auto.on::after {
+  content: ""; display: inline-block; width: 5px; height: 5px;
+  margin-left: 6px; border-radius: 50%; vertical-align: 1px;
+  background: var(--ember-hi); box-shadow: 0 0 7px rgba(255, 196, 145, .85);
+}
 
 /* 技術資訊：預設收起，不搶畫面 */
 #tech-panel {

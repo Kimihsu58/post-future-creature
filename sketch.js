@@ -47,6 +47,7 @@ let ssCool = 0;                // 換檔冷卻（避免來回跳）
 let ssSmooth = 0;              // 連續「很順」的評估次數（要撐幾秒才升回）
 let lastMeals = -1;            // 上一幀的進食數（變了就更新 HUD）
 let lastMutSig = "";           // 上一幀的六色特徵簽名（muts.join → 變了就更新 HUD）
+let lastEvoSig = "";           // human70：上一幀的自動演化狀態簽名（變了才更新 HUD/按鈕）
 
 // 階段式演化的六段階梯：每吃一隻解鎖一個新的「身體改造」（walker.js 的吞食提示也會用）
 // 階段名 = 「人類演化」敘事（march-of-progress）：弓身 → 低首 → 前肢 → 後肢 → 佝僂直立 → 挺身行走
@@ -332,6 +333,15 @@ function setup() {
       if (k && k in MUT_IDX) levi.muts[MUT_IDX[k]] = Math.max(0, parseInt(v, 10) || 0);
     }
   }
+  // human70：自動演化預設開啟（一般觀眾不用按 F）；除錯/重現參數預設關閉，
+  // ?auto=1 可強制開啟、?auto=0 可強制關閉；?autodelay=N 調整開場觀察秒數。
+  const autoQ = q.get("auto");
+  const autoDebug = q.has("dbg") || q.has("roamsec") || q.has("hunt") ||
+                    q.has("swallow") || q.has("mut") || q.has("meals");
+  const autoOn = autoQ === "1" ? true : autoQ === "0" ? false : !autoDebug;
+  const autoDelay = q.has("autodelay") ? Math.max(0, parseFloat(q.get("autodelay")) || 0) : 6;
+  levi.setAutoEvo(autoOn, { delay: autoDelay });
+  syncAutoUI();
   // ?swallow=1 → 開場就讓「離利維坦最近的一隻」開始被吞；?swallow=hold → 凍結在半路（截圖用）
   if (q.get("swallow")) {
     let w0 = walkers[0], bd = 1e9;
@@ -379,6 +389,8 @@ function setShade(name) {
 function setEnv(name) {
   env = name;
   if (levi) levi.setEnv(name);
+  lastEvoSig = "";
+  syncAutoUI();
 }
 
 // 以名稱切換攝影機模式（面板已刪 → 直接改狀態 + 同步 HUD 視角文字）
@@ -416,6 +428,17 @@ function wireUI() {
   document.getElementById("btn-hunt").addEventListener("click", e => {
     tryHunt("btn"); e.target.blur();        // blur：點完按鈕不搶走鍵盤焦點
   });
+  // human70：自動演化開關（按鈕 / E 鍵）；狀態文字同步到 tech panel
+  const btnAuto = document.getElementById("btn-auto");
+  if (btnAuto) {
+    btnAuto.addEventListener("click", e => {
+      if (levi && levi.autoEvo) {
+        levi.setAutoEvo(!levi.autoEvo.enabled);
+        syncAutoUI();
+      }
+      e.target.blur();
+    });
+  }
   // 音效開關：點按鈕或按 M；按鈕文字反映目前狀態（AudioContext 需第一次互動才解鎖）
   const btnSound = document.getElementById("btn-sound");
   const syncSound = () => {
@@ -438,11 +461,13 @@ function togglePause() {
 
 function resetPose() {
   Object.assign(camState, camDefaults);
-  if (levi) levi.resetPose();     // 生物回到出生點
+  if (levi) levi.resetPose();     // 生物回到出生點（human70：保留六色等級，自動演化重新觀察）
   for (const w of walkers) w.resetPose(); // 地行獸也回出生點（清除被吃狀態）
   lastAbsYaw = camDefaults.yaw;
   panUntil = 0;
   simT = 0;
+  lastEvoSig = "";
+  syncAutoUI();
 }
 
 // ---------------------------------------------------------------------------
@@ -551,10 +576,28 @@ function huntMsg(text) {
   huntMsgTimer = setTimeout(() => el.classList.remove("show"), 2400);
 }
 
+// human70：同步「自動」按鈕與 tech panel 狀態文字
+function syncAutoUI() {
+  if (!levi || !levi.autoEvo) return;
+  const a = levi.autoEvo;
+  const label = levi.autoEvoLabel();
+  const btn = document.getElementById("btn-auto");
+  if (btn) {
+    btn.classList.toggle("on", !!a.enabled);
+    btn.setAttribute("aria-pressed", a.enabled ? "true" : "false");
+    btn.title = "E 自動演化 · " + label;
+  }
+  const el = document.getElementById("stat-evo");
+  if (el) el.textContent = label;
+}
+
 function keyPressed() {
   if (key === " ") { togglePause(); return false; }
   if (key === "r" || key === "R") resetPose();
   if (key === "f" || key === "F") tryHunt("key");   // F 鍵 = 捕食（和 🍖按鈕同一條路徑）
+  if (key === "e" || key === "E") {                 // E 鍵 = 自動演化開關
+    if (levi && levi.autoEvo) { levi.setAutoEvo(!levi.autoEvo.enabled); syncAutoUI(); }
+  }
   if (key === "m" || key === "M") {                 // M 鍵 = 音效開關
     if (typeof SFX !== "undefined") {
       SFX.toggle();
@@ -677,6 +720,7 @@ function draw() {
   perspective(PI / 3, width / height, 0.1, 250);
   background(fog[0], fog[1], fog[2]);
 
+  levi.autoEvoStep(dt, walkers); // ①a human70：自動演化總監（觀察/挑色/自動追擊）
   levi.roam(params, dt);        // ① 自主漫遊：世界位置 / 朝向 / 海雪
   applyCamera(window);          // ② 相機（三種模式都追著生物）
   levi.update(params, simT);    // ③ 頂點波浪 + 抽象形變
@@ -776,4 +820,9 @@ function draw() {
     document.getElementById("stat-alien").textContent =
       MUT_DEFS.map((d, i) => d.emoji + (levi.muts[i] || 0)).join(" ");
   }
+  // human70：自動演化狀態（冷卻秒數/目標顏色變了才更新 DOM）
+  const evoSig = levi.autoEvo
+    ? [levi.autoEvo.enabled ? 1 : 0, levi.autoEvo.state, levi.autoEvo.target, levi.env, mutSig].join("|")
+    : "";
+  if (evoSig !== lastEvoSig) { lastEvoSig = evoSig; syncAutoUI(); }
 }

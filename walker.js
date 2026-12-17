@@ -358,9 +358,16 @@ class GroundWalker {
       this.levi.muts[hi] = prevLv + 1;
       const def = (typeof MUT_DEFS !== "undefined") ? MUT_DEFS[hi] : null;
       const feat = def ? (def.emoji + def.name) : "特徵";
-      huntMsg(prevLv === 0
+      const autoTag = (this.levi.hunt && this.levi.hunt.auto) ? "🧬 自動演化 · " : "";
+      huntMsg(autoTag + (prevLv === 0
         ? `⚡ 整隻吞下！（第 ${this.levi.meals} 隻）→ 🧬 解鎖新特徵：${feat}！ —— 5 秒後重生`
-        : `⚡ 整隻吞下！（第 ${this.levi.meals} 隻）→ ${feat} 強化 Lv${prevLv + 1} —— 5 秒後重生`);
+        : `⚡ 整隻吞下！（第 ${this.levi.meals} 隻）→ ${feat} 強化 Lv${prevLv + 1} —— 5 秒後重生`));
+      // human70：把「剛吃掉的顏色」回饋給自動演化總監，下一輪避開同色
+      if (this.levi.autoEvo) {
+        this.levi.autoEvo.lastHue = hi;
+        this.levi.autoEvo.target = -1;
+        this.levi.autoEvo.targetWalker = null;
+      }
       // 吞完爆響；每次獲得/強化特徵再疊「身體重組＝扭塑膠＋嘶吼」
       if (window.SFX) {
         SFX.swallow();

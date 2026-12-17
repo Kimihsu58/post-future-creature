@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human69";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human70";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human55 六色特徵系統：吃「對應顏色」的地形獸 → 解鎖/強化身體特徵（不再變人形）
@@ -680,6 +680,20 @@ class Leviathan {
     this.human = { M: 0, hT: 0, hHd: 0, hAr: 0, hLg: 0, hEy: 0, hFa: 0, hPost: 0, walkK: 0 };
     this.walkPhase = 0;       // 步行週期相位（Ⅵ 隻開始走路時累加）
     this.gSpeed = 1.3;        // 平滑過的地面速度（步頻跟它連動 → 腳掌不打滑）
+
+    // ---- human70 自動演化總監：不用按 F，自己挑「目前最缺的顏色」獵物 → 吞食 → 長特徵 ----
+    //   enabled 由 sketch.js 依 ?auto= 與除錯參數決定；maxLv=5 是六色視覺公式的滿級。
+    this.autoEvo = {
+      enabled: false,
+      delay: 6,             // 開場/開啟後先觀察幾秒，避免一載入就撲獵物
+      nextIn: 6,
+      state: "待機",
+      target: -1,           // 目標特徵索引（MUT_DEFS 同序）
+      targetWalker: null,   // 目前鎖定的地行獸
+      lastHue: -1,          // 上一隻吃掉的顏色（避免連續同色）
+      cycles: 0,            // 自動發動捕食次數
+      maxLv: 5,
+    };
 
     // ---- 分組：身體（跟姿態） vs 環境（世界固定） ----
     this.worldParts = this.parts.filter(pt => pt.world);
@@ -3321,23 +3335,39 @@ class Leviathan {
   // 捕食（F 鍵 / ?hunt=1）：鎖定「最近的活地行獸」追擊；roam() 內的②c 接管導航
   //   walkers = 地行獸陣列（也可傳單隻，內部統一成陣列）
   // ==========================================================================
-  startHunt(walkers) {
+  startHunt(walkers, opts = {}) {
     const list = Array.isArray(walkers) ? walkers : (walkers ? [walkers] : []);
     if (this.env !== "up" || !list.length) return false;          // 深海/沒有獵物
     if (this.hunt.active || this.hunt.cd > 0) return false;       // 進行中/冷卻中
-    // 挑「沒被吃掉、也沒正在被吞」且離得最近的一隻
+    // 挑「沒被吃掉、也沒正在被吞」的獵物；手動 F = 最近一隻，
+    // 自動演化（opts.auto）可指定目標或指定顏色（挑該色最近的一隻）。
+    const alive = w => w && !w.eaten && !w.swallow;
     let best = null, bd = 1e9;
-    for (const w of list) {
-      if (w.eaten || w.swallow) continue;
-      const d = Math.hypot(w.x - this.pose.x, w.y - this.pose.y);
-      if (d < bd) { bd = d; best = w; }
+    if (opts.target && list.includes(opts.target) && alive(opts.target)) best = opts.target;
+    else {
+      for (const w of list) {
+        if (!alive(w)) continue;
+        if (opts.hue !== undefined && w.hue !== opts.hue) continue;
+        const d = Math.hypot(w.x - this.pose.x, w.y - this.pose.y);
+        if (d < bd) { bd = d; best = w; }
+      }
     }
     if (!best) return false;
     this.hunt.active = true;
     this.hunt.t = 0;
     this.hunt.walker = best;
-    huntMsg("🔴 捕食開始 —— 追擊地行獸！");
-    if (window.SFX) SFX.roar({ dur: 1.0, f0: 170, f1: 60, amp: 0.5 });   // 發現獵物的嘶吼
+    this.hunt.auto = !!opts.auto;
+    this.hunt.targetHue = best.hue | 0;
+    this.hunt.log = -1;
+    if (opts.auto) {
+      const def = MUT_DEFS[best.hue] || { emoji: "🧬", name: "未知特徵" };
+      const lv = this.muts[best.hue] || 0;
+      huntMsg(`🧬 自動演化：鎖定 ${def.emoji} ${def.name} Lv${lv + 1}`);
+      if (window.SFX) SFX.roar({ dur: 0.8, f0: 150, f1: 70, amp: 0.28 });
+    } else {
+      huntMsg("🔴 捕食開始 —— 追擊地行獸！");
+      if (window.SFX) SFX.roar({ dur: 1.0, f0: 170, f1: 60, amp: 0.5 });   // 發現獵物的嘶吼
+    }
     return true;
   }
 
@@ -3613,12 +3643,140 @@ class Leviathan {
     this.pose = { x: 0, y: 0, z: -4, heading: 0.6, bank: 0, nose: 0 };
     this.baseDir = 0.6;    // 漫遊基底方向（heading 空間）
     this.wt = 7;           // 漫遊相位
-    this.hunt = { active: false, t: 0, cd: 0, walker: null };   // 捕食狀態
+    this.hunt = { active: false, t: 0, cd: 0, walker: null,
+                  auto: false, targetHue: -1, log: -1 };   // 捕食狀態
     // human69：避障轉向的平滑狀態（避免左右候選每幀翻面 → 身體抖動/看起來停頓）
     this._avoidH = null;      // 平滑後的避障目標 heading（絕對角）
     this._avoidOff = null;    // 上一幀選中的相對轉角（做遲滯，不讓左右一直翻）
+    this._avoidSide = 0;      // human70：已選定的繞行側（±1；避免貼障礙時左右反覆翻面）
     this._avoidU = 0;         // 平滑後的避障權重
+    this._slideT = null;      // 貼石滑行切線方向（沿用上一幀，避免切線左右翻）
     this._turnRate = 0;       // 平滑後的實際轉向角速度（rad/s；大型生物不瞬間反轉）
+    // human70：R 重置只回出生點，不清六色等級；自動演化重新進入觀察期
+    if (this.autoEvo) {
+      this.autoEvo.target = -1;
+      this.autoEvo.targetWalker = null;
+      this.autoEvo.nextIn = this.autoEvo.delay;
+      this.autoEvo.state = this.autoEvo.enabled ? "觀察" : "待機";
+    }
+  }
+
+  // ★human70 自動演化：六色都到 maxLv 就停止自動捕食，留下「完全體」狀態
+  autoEvoComplete() {
+    const maxLv = this.autoEvo ? this.autoEvo.maxLv : 5;
+    return this.muts.every(v => (v || 0) >= maxLv);
+  }
+
+  autoEvoStage() {
+    const total = this.muts.reduce((s, v) => s + (v || 0), 0);
+    if (this.autoEvoComplete()) return "完全體";
+    if (total >= 24) return "臨界";
+    if (total >= 18) return "深淵";
+    if (total >= 12) return "支配";
+    if (total >= 6) return "特化";
+    if (total >= 1) return "甦醒";
+    return "原生";
+  }
+
+  autoEvoLabel() {
+    const a = this.autoEvo;
+    if (!a) return "";
+    const total = this.muts.reduce((s, v) => s + (v || 0), 0);
+    const maxTotal = a.maxLv * this.muts.length;
+    if (!a.enabled) return `關閉 · ${total}/${maxTotal}`;
+    if (this.env !== "up") return `深海休眠 · ${total}/${maxTotal}`;
+    if (this.autoEvoComplete()) return `完全體 · ${maxTotal}/${maxTotal}`;
+    const tgt = a.target >= 0 && MUT_DEFS[a.target] ? ` ${MUT_DEFS[a.target].emoji}` : "";
+    return `${this.autoEvoStage()} ${total}/${maxTotal} · ${a.state}${tgt}`;
+  }
+
+  // 開關自動演化；opts.delay 可覆寫觀察期（?autodelay=N / 測試用）
+  setAutoEvo(on, opts = {}) {
+    const a = this.autoEvo;
+    if (!a) return false;
+    if (opts.delay !== undefined) {
+      const d = Number(opts.delay);
+      a.delay = Number.isFinite(d) ? Math.max(0, d) : a.delay;
+    }
+    a.enabled = !!on;
+    a.target = -1;
+    a.targetWalker = null;
+    a.nextIn = a.delay;
+    a.state = a.enabled ? "觀察" : "待機";
+    // 關閉時若正在自動追擊 → 立即收手（手動 F 發起的追擊不受影響）
+    if (!a.enabled && this.hunt.active && this.hunt.auto) {
+      this.hunt.active = false;
+      this.hunt.walker = null;
+      this.hunt.auto = false;
+      this.hunt.cd = Math.max(this.hunt.cd, 2);
+      if (typeof huntMsg === "function") huntMsg("🧬 自動演化已暫停");
+    }
+    return a.enabled;
+  }
+
+  // 選「目前等級最低、又出現在場上」的活獵物；同級先選近的，並避開上一隻的顏色
+  pickAutoTarget(walkers) {
+    const list = Array.isArray(walkers) ? walkers : (walkers ? [walkers] : []);
+    const avail = list.filter(w => !w.eaten && !w.swallow);
+    if (!avail.length) return null;
+    const a = this.autoEvo;
+    const maxLv = a ? a.maxLv : 5;
+    let best = null, bestScore = Infinity;
+    for (const w of avail) {
+      const lv = this.muts[w.hue] || 0;
+      if (lv >= maxLv) continue;
+      const d = Math.hypot(w.x - this.pose.x, w.y - this.pose.y);
+      let score = lv * 1000 + d;
+      if (a && w.hue === a.lastHue) score += 120;      // 還有很多選擇時不要連續吃同色
+      if (score < bestScore) { bestScore = score; best = w; }
+    }
+    return best;
+  }
+
+  // 每幀由 sketch.js 在 roam() 前呼叫：觀察 → 鎖定 → 自動追擊 → 冷卻 → 下一隻
+  autoEvoStep(dt, walkers) {
+    const a = this.autoEvo;
+    if (!a) return;
+    if (!a.enabled) { a.state = "待機"; a.target = -1; a.targetWalker = null; return; }
+    if (this.env !== "up") { a.state = "深海休眠"; a.target = -1; a.targetWalker = null; return; }
+    if (dt <= 0) return;                                // 暫停時不推進
+    if (this.hunt.active) {
+      a.state = this.hunt.auto ? "自動追擊" : "手動追擊";
+      a.targetWalker = this.hunt.walker;
+      if (this.hunt.walker) a.target = this.hunt.walker.hue | 0;
+      return;
+    }
+    if (this.autoEvoComplete()) {
+      a.state = "完全體";
+      a.target = -1;
+      a.targetWalker = null;
+      return;
+    }
+    if (this.hunt.cd > 0) {
+      a.state = `冷卻 ${Math.ceil(this.hunt.cd)}s`;
+      a.targetWalker = null;
+      return;
+    }
+    a.nextIn -= dt;
+    if (a.nextIn > 0) {
+      a.state = `觀察 ${Math.ceil(a.nextIn)}s`;
+      a.target = -1;
+      a.targetWalker = null;
+      return;
+    }
+    const pick = this.pickAutoTarget(walkers);
+    if (!pick) {
+      a.state = "等待獵物";
+      a.target = -1;
+      a.targetWalker = null;
+      a.nextIn = 2;
+      return;
+    }
+    a.target = pick.hue | 0;
+    a.targetWalker = pick;
+    const ok = this.startHunt(walkers, { auto: true, target: pick, hue: pick.hue });
+    if (ok) { a.state = "自動追擊"; a.cycles++; }
+    else { a.state = "等待時機"; a.nextIn = 1.5; }
   }
 
   // 把角度差收進 ±π（轉向時走最短路徑）
@@ -3705,8 +3863,14 @@ class Leviathan {
             else score -= 0.12;                        // 換邊要真的有比較好
           }
         }
+        // human70：一旦選定繞行側（左/右），在通過這組障礙前大幅優待同側。
+        // 舊版在單一枯樹前會左右兩側交替獲勝 → 原地繞著樹左右擺、速度掉到 0.2。
+        if (this._avoidSide !== 0 && Math.abs(off) > 0.1) {
+          score += (Math.sign(off) === this._avoidSide) ? 0.65 : -0.65;
+        }
         if (score > bestScore) { bestScore = score; bestH = h; bestOff = off; }
       }
+      if (this._avoidSide === 0 && Math.abs(bestOff) > 0.1) this._avoidSide = Math.sign(bestOff);
       // 目標角再做時間平滑：就算分數仍有小抖動，也不會變成每幀 ±180° 的指令。
       if (this._avoidH == null) this._avoidH = bestH;
       else {
@@ -3724,7 +3888,9 @@ class Leviathan {
     } else {
       this._avoidH = null;
       this._avoidOff = null;
+      this._avoidSide = 0;
       this._avoidU = 0;
+      this._slideT = null;
     }
 
     // ②c 捕食模式：強制轉向獵物、壓低俯衝；12 秒追不到就放棄，抓到交給 walker 處理
@@ -3814,7 +3980,7 @@ class Leviathan {
     //    沿障礙切線補上被吃掉的前進 → 繞石時保持移動，不原地抖/停。
     //    只在「真的被擋住」時觸發；正常巡游與正面繞行完全不走這條路。
     const moved = Math.hypot(P.x - stepX0, P.y - stepY0);
-    if (moved < v * dt * 0.55) {
+    if (moved < v * dt * 0.85) {
       let cnx = 0, cny = 0, contacts = 0;
       for (const o of this.obstacles) {
         if (P.z - bDrop >= zTopOf(o)) continue;
@@ -3828,9 +3994,16 @@ class Leviathan {
         const nl = Math.hypot(cnx, cny) || 1;
         cnx /= nl; cny /= nl;
         let tx = -cny, ty = cnx;                          // 障礙切線
-        const refH = (avoidU > 0.02 && avoidW !== 0) ? avoidW : P.heading;
-        if (tx * -Math.sin(refH) + ty * Math.cos(refH) < 0) { tx = -tx; ty = -ty; }
-        const slide = Math.min(v * dt * 0.98, Math.max(0, v * dt - moved));
+        // human70：貼石滑行沿用上一幀的切線方向（不隨避障目標左右翻）；
+        // 第一次接觸才用 avoidW/heading 決定要往哪一側滑。
+        if (this._slideT) {
+          if (tx * this._slideT[0] + ty * this._slideT[1] < 0) { tx = -tx; ty = -ty; }
+        } else {
+          const refH = (avoidU > 0.02 && avoidW !== 0) ? avoidW : P.heading;
+          if (tx * -Math.sin(refH) + ty * Math.cos(refH) < 0) { tx = -tx; ty = -ty; }
+        }
+        this._slideT = [tx, ty];
+        const slide = Math.min(v * dt * 0.98, Math.max(0, v * dt * 0.95 - moved));
         P.x += tx * slide;
         P.y += ty * slide;
         for (let iter = 0; iter < 2; iter++) {
@@ -3850,6 +4023,8 @@ class Leviathan {
           R2 = Math.hypot(P.x, P.y);
           if (R2 > 34) { P.x *= 34 / R2; P.y *= 34 / R2; }
         }
+      } else {
+        this._slideT = null;
       }
     }
     // 平滑過的地面速度 → 步行週期速率用（腳掌踩點才不會打滑）

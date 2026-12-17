@@ -29,6 +29,7 @@
       <button class="chip btn" id="btn-pause" title="空白鍵">暫停</button>
       <button class="chip btn" id="btn-reset" title="R">重置</button>
       <button class="chip btn" id="btn-hunt" title="F">捕食</button>
+      <button class="chip btn" id="btn-auto" title="E 自動演化" aria-pressed="false">自動</button>
       <button class="chip btn" id="btn-sound" title="M">音效</button>
     </div>
 
@@ -41,10 +42,11 @@
         <span class="chip">游動 <b id="stat-freq">1.9x</b></span>
         <span class="chip">進食 <b id="stat-meals">0</b></span>
         <span class="chip">特徵 <b id="stat-alien">🔴0🔵0🟢0🟡0🟣0🔷0</b></span>
+        <span class="chip">自動演化 <b id="stat-evo">待機</b></span>
       </div>
     </details>
 
-    <div class="hint">拖曳環視 · 滾輪接近 · F 捕食 · M 音效</div>
+    <div class="hint">拖曳環視 · 滾輪接近 · F 捕食 · E 自動演化 · M 音效</div>
     <span class="chip" id="stat-build" title="目前載入的腳本版本（與磁碟不符＝吃到舊快取，請 Cmd+Shift+R）">版本 <b id="stat-build-v">--</b></span>
   </header>
 
@@ -55,11 +57,11 @@
   <script src="data/leviathan.js"></script>
   <script src="data/env.js"></script>
   <!-- 磁碟版版本號：sketch.js 會拿它跟 leviathan.js 的 LEVI_BUILD 比對 → HUD 徽章顯示 -->
-  <script>window.BUILD_TAG = "human69";</script>
-  <script src="audio.js?v=human69"></script>
-  <script src="leviathan.js?v=human69"></script>
-  <script src="walker.js?v=human69"></script>
-  <script src="post.js?v=human69"></script>
-  <script src="sketch.js?v=human69"></script>
+  <script>window.BUILD_TAG = "human70";</script>
+  <script src="audio.js?v=human70"></script>
+  <script src="leviathan.js?v=human70"></script>
+  <script src="walker.js?v=human70"></script>
+  <script src="post.js?v=human70"></script>
+  <script src="sketch.js?v=human70"></script>
 </body>
 </html>
