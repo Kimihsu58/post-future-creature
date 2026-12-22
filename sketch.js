@@ -46,8 +46,8 @@ let ssAcc = 0, ssN = 0;        // 幀時累加器（每 60 幀評估一次）
 let ssCool = 0;                // 換檔冷卻（避免來回跳）
 let ssSmooth = 0;              // 連續「很順」的評估次數（要撐幾秒才升回）
 let lastMeals = -1;            // 上一幀的進食數（變了就更新 HUD）
-let lastMutSig = "";           // 上一幀的六色特徵簽名（muts.join → 變了就更新 HUD）
-let lastEvoSig = "";           // human70：上一幀的自動演化狀態簽名（變了才更新 HUD/按鈕）
+let lastMutSig = "";           // 上一幀的六器官等級簽名（muts.join → 變了就更新 HUD）
+let lastEvoSig = "";           // human71：上一幀的自主同化狀態簽名（變了才更新 HUD/按鈕/面板）
 
 // 階段式演化的六段階梯：每吃一隻解鎖一個新的「身體改造」（walker.js 的吞食提示也會用）
 // 階段名 = 「人類演化」敘事（march-of-progress）：弓身 → 低首 → 前肢 → 後肢 → 佝僂直立 → 挺身行走
@@ -325,15 +325,15 @@ function setup() {
   if (q.get("burst")) levi.spawnBurst(levi.pose.x, levi.pose.y, levi.pose.z);
   // ?meals=N → 預設進食數（human55：只影響 HUD 計數，人形化已鎖 0）
   if (q.has("meals")) levi.meals = Math.max(0, parseInt(q.get("meals"), 10) || 0);
-  // ?mut=red:2,blue:1 → 預設六色特徵等級（human55 除錯/截圖用；key 見 MUT_DEFS）
+  // ?mut=red:2,blue:1 → 預設六器官等級（human71 除錯/截圖用；key 見 MUT_DEFS，上限 Ⅴ）
   if (q.has("mut")) {
     const MUT_IDX = Object.fromEntries(MUT_DEFS.map((d, i) => [d.key, i]));
     for (const seg of q.get("mut").split(",")) {
       const [k, v] = seg.split(":");
-      if (k && k in MUT_IDX) levi.muts[MUT_IDX[k]] = Math.max(0, parseInt(v, 10) || 0);
+      if (k && k in MUT_IDX) levi.muts[MUT_IDX[k]] = Math.max(0, Math.min(5, parseInt(v, 10) || 0));
     }
   }
-  // human70：自動演化預設開啟（一般觀眾不用按 F）；除錯/重現參數預設關閉，
+  // human71：自主同化預設開啟（一般觀眾不用按 F）；除錯/重現參數預設關閉，
   // ?auto=1 可強制開啟、?auto=0 可強制關閉；?autodelay=N 調整開場觀察秒數。
   const autoQ = q.get("auto");
   const autoDebug = q.has("dbg") || q.has("roamsec") || q.has("hunt") ||
@@ -417,6 +417,7 @@ function setSlider(key, val) {
 function wireUI() {
   // 滑桿與單選鈕都屬於已刪除的右側面板 → 沒有可接的元素；
   // 參數改走網址（?speed= / ?shade= / ?env= / ?cam=）→ setSlider/setShade/…
+  buildEvoPanel();
 
   // 按鈕（blur 避免空白鍵重複觸發按鈕）
   document.getElementById("btn-pause").addEventListener("click", e => {
@@ -428,7 +429,7 @@ function wireUI() {
   document.getElementById("btn-hunt").addEventListener("click", e => {
     tryHunt("btn"); e.target.blur();        // blur：點完按鈕不搶走鍵盤焦點
   });
-  // human70：自動演化開關（按鈕 / E 鍵）；狀態文字同步到 tech panel
+  // human71：自主同化開關（按鈕 / E 鍵）；狀態文字同步到 tech panel 與同化面板
   const btnAuto = document.getElementById("btn-auto");
   if (btnAuto) {
     btnAuto.addEventListener("click", e => {
@@ -461,7 +462,7 @@ function togglePause() {
 
 function resetPose() {
   Object.assign(camState, camDefaults);
-  if (levi) levi.resetPose();     // 生物回到出生點（human70：保留六色等級，自動演化重新觀察）
+  if (levi) levi.resetPose();     // 生物回到出生點（human71：保留六器官等級，自主同化重新觀察）
   for (const w of walkers) w.resetPose(); // 地行獸也回出生點（清除被吃狀態）
   lastAbsYaw = camDefaults.yaw;
   panUntil = 0;
@@ -576,7 +577,53 @@ function huntMsg(text) {
   huntMsgTimer = setTimeout(() => el.classList.remove("show"), 2400);
 }
 
-// human70：同步「自動」按鈕與 tech panel 狀態文字
+// human71：六器官線稿圖示（標本帳頁用；單色 stroke，跟 UI 同一套 currentColor）
+const MUT_GLYPHS = [
+  // 脊刺：背脊骨針
+  `<path d="M12 21V6"/><path d="M12 16.5 6.5 12.5M12 16.5l5.5-4M12 11.5 7.2 8M12 11.5l4.8-3.5"/>` +
+  `<path d="M12 3.2 10.4 6.8h3.2Z" fill="currentColor" stroke="none"/><path d="M4.5 21h15"/>`,
+  // 翼膜：蝠翼骨架與張膜
+  `<path d="M2.8 8.2c3.8-2.2 7.8-2 11 1.2 2.4-2.6 4.6-3.2 7.4-3.4-1.8 3-2.8 6.2-2.5 10.8-2.6-2.4-5.2-3.2-8.4-3-2.6.1-5-.8-7.2-2.8 3.2.5 5.6-.2 7.6-1.8-2.2-.6-4.6-.8-7.9-.2Z"/>` +
+  `<path d="M10.2 8.4 13 6.6M12.2 10.6 15.2 8.2M12.8 13.6 17.6 10.4"/>`,
+  // 甲殼：六角板節與接縫
+  `<path d="M12 2.8 19.4 6.2v6.3c0 4.1-3.1 7.1-7.4 8.7-4.3-1.6-7.4-4.6-7.4-8.7V6.2Z"/>` +
+  `<path d="M4.6 10h14.8M12 2.8v18.3M8 5.9l4 4.1 4-4.1"/>`,
+  // 代謝：循環與脈搏
+  `<circle cx="12" cy="12" r="8.4"/><path d="M3.5 12h4.1l1.5-3.8 2.8 7.4 1.8-3.6h6.8"/>`,
+  // 觸手：三束神經觸手
+  `<path d="M8.6 21c-.2-3.8-2.2-5.3-1.3-8.8C8 9.9 8.3 7.6 7.4 4.5"/><path d="M12.5 21c0-3.2 1.6-4.8.8-8-.7-2.6-.5-5 .5-7.6"/>` +
+  `<path d="M16.4 21c-.3-2.7 2.5-4.4 1.6-7.8"/><circle cx="7.4" cy="4.3" r="1.15" fill="currentColor" stroke="none"/>` +
+  `<circle cx="13.8" cy="5.1" r="1.15" fill="currentColor" stroke="none"/><circle cx="18.1" cy="12.9" r="1" fill="currentColor" stroke="none"/>`,
+  // 聲納：回聲弧與掃描線
+  `<circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><path d="M7.8 16.2a6 6 0 1 1 8.4 0"/>` +
+  `<path d="M5 19.4a10 10 0 1 1 14 0"/><path d="M12 12l5.9-5.9" opacity=".8"/>`,
+];
+const mutGlyphSVG = i =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" ` +
+  `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MUT_GLYPHS[i] || ""}</svg>`;
+
+// human71：建立右下角「深淵同化」標本帳頁（六列：線稿圖示 / 五道組織刻痕 / 羅馬等級；
+//   上方另有一條 6×5 的同化量尺；不顯示大字階段名，維持深色檢體感）
+function buildEvoPanel() {
+  const list = document.getElementById("evo-list");
+  if (!list || list.children.length) return;
+  list.innerHTML = MUT_DEFS.map((d, i) =>
+    `<li data-hue="${i}" style="--accent: ${d.accent.join(" ")}">` +
+      `<span class="evo-glyph">${mutGlyphSVG(i)}</span>` +
+      `<span class="evo-idx">${String(i + 1).padStart(2, "0")}</span>` +
+      `<span class="evo-ident"><span class="evo-name">${d.name}</span><span class="evo-code">${d.code}</span></span>` +
+      `<span class="evo-pips" aria-hidden="true">${"<i></i>".repeat(5)}</span>` +
+      `<span class="evo-lv">—</span>` +
+    `</li>`).join("");
+  const scale = document.getElementById("evo-scale");
+  if (scale && !scale.children.length) {
+    scale.innerHTML = MUT_DEFS.map((d, i) =>
+      `<span class="evo-grp" data-hue="${i}" aria-hidden="true">${"<i class=\"evo-tick\"></i>".repeat(5)}</span>`
+    ).join("");
+  }
+}
+
+// human71：同步「自主」按鈕、tech panel 與右下角同化帳頁（狀態/總分/六器官刻度/目前目標）
 function syncAutoUI() {
   if (!levi || !levi.autoEvo) return;
   const a = levi.autoEvo;
@@ -585,17 +632,74 @@ function syncAutoUI() {
   if (btn) {
     btn.classList.toggle("on", !!a.enabled);
     btn.setAttribute("aria-pressed", a.enabled ? "true" : "false");
-    btn.title = "E 自動演化 · " + label;
+    btn.title = "E 自主同化 · " + label;
   }
   const el = document.getElementById("stat-evo");
   if (el) el.textContent = label;
+
+  const total = levi.muts.reduce((s, v) => s + Math.max(0, Math.min(5, v | 0)), 0);
+  const stageEl = document.getElementById("evo-stage");
+  if (stageEl) {
+    stageEl.textContent = levi.autoEvoStage();
+    stageEl.classList.toggle("complete", levi.autoEvoComplete());
+  }
+  const totalEl = document.getElementById("evo-total");
+  if (totalEl) totalEl.textContent = String(total).padStart(2, "0");
+  const stateText = a.enabled ? a.state : "休眠";
+  const stateEl = document.getElementById("evo-state");
+  if (stateEl) stateEl.textContent = stateText;
+
+  const panel = document.getElementById("evo-panel");
+  if (panel) {
+    panel.dataset.state = stateText;
+    panel.dataset.auto = a.enabled ? "on" : "off";
+    panel.classList.toggle("is-complete", levi.autoEvoComplete());
+  }
+
+  // 目前焦點：自主鎖定目標，或手動追擊中的那隻獵物（只有這一列吃性狀微光）
+  const huntHue = levi.hunt && levi.hunt.active && levi.hunt.walker && !levi.hunt.walker.eaten
+    ? (levi.hunt.walker.hue | 0) : -1;
+  const focusIdx = huntHue >= 0 ? huntHue
+    : (a.enabled && levi.env === "up" && !levi.autoEvoComplete() && a.target >= 0 ? a.target : -1);
+  const focusDef = MUT_DEFS[focusIdx];
+  if (panel) panel.style.setProperty("--accent", focusDef ? focusDef.accent.join(" ") : "217 154 108");
+
+  document.querySelectorAll("#evo-list li").forEach((li, i) => {
+    const lv = Math.max(0, Math.min(5, levi.muts[i] | 0));
+    li.classList.toggle("is-empty", lv === 0);
+    li.classList.toggle("is-five", lv === 5);
+    li.classList.toggle("is-target", i === focusIdx);
+    const lvEl = li.querySelector(".evo-lv");
+    if (lvEl) lvEl.textContent = MUT_ROMAN[lv];
+    li.querySelectorAll(".evo-pips i").forEach((pip, j) => pip.classList.toggle("on", j < lv));
+  });
+
+  document.querySelectorAll("#evo-scale .evo-grp").forEach((grp, i) => {
+    const lv = Math.max(0, Math.min(5, levi.muts[i] | 0));
+    grp.classList.toggle("is-target", i === focusIdx);
+    grp.querySelectorAll(".evo-tick").forEach((tick, j) => tick.classList.toggle("on", j < lv));
+  });
+
+  const targetEl = document.getElementById("evo-target");
+  if (targetEl) {
+    let txt = "自主同化 · 休眠";
+    if (a.enabled) {
+      if (levi.env !== "up") txt = "自主同化 · 深海潛伏";
+      else if (levi.autoEvoComplete()) txt = "自主同化 · 完全體";
+      else if (a.target >= 0 && MUT_DEFS[a.target]) {
+        const nextLv = Math.min(5, (levi.muts[a.target] | 0) + 1);
+        txt = `自主同化 · 鎖定 ${MUT_DEFS[a.target].name} ${MUT_ROMAN[nextLv]}`;
+      } else txt = `自主同化 · ${a.state}`;
+    }
+    targetEl.textContent = txt;
+  }
 }
 
 function keyPressed() {
   if (key === " ") { togglePause(); return false; }
   if (key === "r" || key === "R") resetPose();
-  if (key === "f" || key === "F") tryHunt("key");   // F 鍵 = 捕食（和 🍖按鈕同一條路徑）
-  if (key === "e" || key === "E") {                 // E 鍵 = 自動演化開關
+  if (key === "f" || key === "F") tryHunt("key");   // F 鍵 = 捕食（和「捕食」按鈕同一條路徑）
+  if (key === "e" || key === "E") {                 // E 鍵 = 自主同化開關
     if (levi && levi.autoEvo) { levi.setAutoEvo(!levi.autoEvo.enabled); syncAutoUI(); }
   }
   if (key === "m" || key === "M") {                 // M 鍵 = 音效開關
@@ -607,7 +711,7 @@ function keyPressed() {
   }
 }
 
-// ── 捕食（F 鍵 / 🍖捕食按鈕 共用同一條路徑）──
+// ── 捕食（F 鍵 / 「捕食」按鈕 共用同一條路徑）──
 //   失敗一定要講清楚原因（不再無聲失敗）
 function tryHunt(src) {
   evlog("fkey", "src=" + src);              // 診斷：有沒有送到頁面
@@ -620,7 +724,7 @@ function tryHunt(src) {
     else if (levi.hunt.active) why = "正在追擊中…等牠咬到或放棄";
     else if (levi.hunt.cd > 0) why = `捕食冷卻中（剩 ${Math.ceil(levi.hunt.cd)} 秒）`;
     evlog("fkeyfail", "why=" + encodeURIComponent(why));   // 診斷：失敗原因
-    huntMsg("🍖 " + why);
+    huntMsg("捕食 · " + why);
   } else {
     evlog("fkeyok", "src=" + src);          // 診斷：追擊成功發起
   }
@@ -816,11 +920,14 @@ function draw() {
     lastMeals = levi.meals;
     lastMutSig = mutSig;
     document.getElementById("stat-meals").textContent = lastMeals;
-    // human55：人形化% → 六色特徵收集欄（emoji+等級，0=未收集）
+    // human71：已同化器官（名稱＋羅馬等級；0 不列）
     document.getElementById("stat-alien").textContent =
-      MUT_DEFS.map((d, i) => d.emoji + (levi.muts[i] || 0)).join(" ");
+      MUT_DEFS.map((d, i) => {
+        const lv = Math.max(0, Math.min(5, levi.muts[i] | 0));
+        return lv > 0 ? d.name + MUT_ROMAN[lv] : null;
+      }).filter(Boolean).join(" · ") || "—";
   }
-  // human70：自動演化狀態（冷卻秒數/目標顏色變了才更新 DOM）
+  // human71：自主同化狀態（消化秒數/目標器官變了才更新 DOM）
   const evoSig = levi.autoEvo
     ? [levi.autoEvo.enabled ? 1 : 0, levi.autoEvo.state, levi.autoEvo.target, levi.env, mutSig].join("|")
     : "";

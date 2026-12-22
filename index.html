@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>深海圖靈利維坦 • 逆世界觀察</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=human71">
 </head>
 <body>
   <!-- ══════════ 載入失敗時的紅色警告（正常時隱藏） ══════════ -->
@@ -29,7 +29,7 @@
       <button class="chip btn" id="btn-pause" title="空白鍵">暫停</button>
       <button class="chip btn" id="btn-reset" title="R">重置</button>
       <button class="chip btn" id="btn-hunt" title="F">捕食</button>
-      <button class="chip btn" id="btn-auto" title="E 自動演化" aria-pressed="false">自動</button>
+      <button class="chip btn" id="btn-auto" title="E 自主同化" aria-pressed="false">自主</button>
       <button class="chip btn" id="btn-sound" title="M">音效</button>
     </div>
 
@@ -41,14 +41,43 @@
         <span class="chip">多邊形 <b id="stat-polys">--</b></span>
         <span class="chip">游動 <b id="stat-freq">1.9x</b></span>
         <span class="chip">進食 <b id="stat-meals">0</b></span>
-        <span class="chip">特徵 <b id="stat-alien">🔴0🔵0🟢0🟡0🟣0🔷0</b></span>
-        <span class="chip">自動演化 <b id="stat-evo">待機</b></span>
+        <span class="chip">器官 <b id="stat-alien">—</b></span>
+        <span class="chip">自主同化 <b id="stat-evo">休眠</b></span>
       </div>
     </details>
 
-    <div class="hint">拖曳環視 · 滾輪接近 · F 捕食 · E 自動演化 · M 音效</div>
+    <div class="hint">拖曳環視 · 滾輪接近 · F 捕食 · E 自主同化 · M 音效</div>
     <span class="chip" id="stat-build" title="目前載入的腳本版本（與磁碟不符＝吃到舊快取，請 Cmd+Shift+R）">版本 <b id="stat-build-v">--</b></span>
   </header>
+
+  <!-- human71 深淵同化：右下角標本帳頁（同化量尺 / 六器官組織刻度 / 自主同化狀態） -->
+  <aside id="evo-panel" aria-label="同化狀態">
+    <div class="evo-head">
+      <div class="evo-head-l">
+        <span class="evo-kicker">ASSIMILATION ASSAY</span>
+        <span class="evo-sub">DEEP TISSUE LEDGER · 06</span>
+      </div>
+      <span class="evo-state" id="evo-state">休眠</span>
+      <span class="evo-stage" id="evo-stage">原生</span>
+    </div>
+    <div class="evo-meter">
+      <div class="evo-total"><b id="evo-total">00</b><span>/ 30</span></div>
+      <div class="evo-ledger">
+        <span class="evo-label">同化質量</span>
+        <span class="evo-label-en">ASSIMILATED MASS</span>
+      </div>
+      <span class="evo-index-mark" aria-hidden="true">A—01</span>
+    </div>
+    <div class="evo-ruler">
+      <div class="evo-scale" id="evo-scale" aria-hidden="true"></div>
+      <div class="evo-ruler-foot"><span>組織成熟度</span><span>Ⅰ — Ⅴ</span></div>
+    </div>
+    <ol class="evo-list" id="evo-list"></ol>
+    <div class="evo-foot">
+      <span class="evo-foot-mark" aria-hidden="true">+</span>
+      <div class="evo-target" id="evo-target">自主同化 · 休眠</div>
+    </div>
+  </aside>
 
   <div id="hunt-msg"></div>
 
@@ -57,11 +86,11 @@
   <script src="data/leviathan.js"></script>
   <script src="data/env.js"></script>
   <!-- 磁碟版版本號：sketch.js 會拿它跟 leviathan.js 的 LEVI_BUILD 比對 → HUD 徽章顯示 -->
-  <script>window.BUILD_TAG = "human70";</script>
-  <script src="audio.js?v=human70"></script>
-  <script src="leviathan.js?v=human70"></script>
-  <script src="walker.js?v=human70"></script>
-  <script src="post.js?v=human70"></script>
-  <script src="sketch.js?v=human70"></script>
+  <script>window.BUILD_TAG = "human71";</script>
+  <script src="audio.js?v=human71"></script>
+  <script src="leviathan.js?v=human71"></script>
+  <script src="walker.js?v=human71"></script>
+  <script src="post.js?v=human71"></script>
+  <script src="sketch.js?v=human71"></script>
 </body>
 </html>

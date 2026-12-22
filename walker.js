@@ -109,8 +109,8 @@ class GroundWalker {
     { side: -1, y: -0.72, lead: -0.34, off: 0.5 },   // 左後（B 組）
   ];
 
-  // ===== human55 六色甲殼色板：吃對應顏色的地形獸 → 解鎖身體特徵（與 MUT_DEFS 同序）=====
-  //   紅(現行原色) 藍 綠 黃 紫 青；每隻出生取一色，重生時輪換下一色 → 集得齊六色
+  // ===== human71 性狀色板：吃對應性狀的地行獸 → 同化為六種深淵器官（與 MUT_DEFS 同序）=====
+  //   赭紅 / 靛藍 / 苔綠 / 琥珀 / 紫褐 / 青灰；每隻出生取一色，重生時輪換下一色 → 集得齊六種
   static PALETTES = [
     { name: "紅", shell: [104, 50, 54], head: [96, 46, 50],   tail: [86, 40, 45],  legs: [72, 35, 39],  ant: [78, 37, 41],  eye: [255, 200, 90] },
     { name: "藍", shell: [54, 72, 118], head: [48, 64, 106],  tail: [42, 56, 94],  legs: [34, 44, 78],  ant: [38, 48, 86],  eye: [130, 225, 255] },
@@ -275,14 +275,14 @@ class GroundWalker {
                        base: [this.x, this.y, this.z] };
       this.speed = 0;
       pred.tentHunt = { w: this, t: 0, rt: 0 };   // 觸手追逐狀態（leviathan ⑤h 每幀讀）
-      huntMsg("🐙 觸手暴射——整隻纏住了！");
+      huntMsg("觸手拘束 · 獵物已纏住");
       // 觸手模式 2.4 秒：咬擊嘶吼＋整段「扭塑膠」擠壓聲（掙扎→勒緊→吞）
       if (window.SFX) { SFX.bite(); SFX.twist({ dur: 2.4, when: 0.15 }); }
       return;
     }
     this.swallow = { t: 0, dur: 0.85, pred };
     this.speed = 0;
-    huntMsg("🔴 咬住了！地行獸被整隻拖向巨口…");
+    huntMsg("咬合 · 拖入巨口");
     // 一般模式 0.85 秒：咬擊嘶吼＋被拖進嘴時的扭擠噼啪聲
     if (window.SFX) { SFX.bite(); SFX.twist({ dur: 0.85, when: 0.1 }); }
   }
@@ -352,17 +352,22 @@ class GroundWalker {
       this.scaleK = 1;
       this.levi.spawnBurst(mx2, my2, mz2);
       this.levi.meals = (this.levi.meals || 0) + 1;
-      // ===== human55：吞下的「顏色」→ 解鎖/強化對應身體特徵（不再變人形）=====
+      // ===== human71：吞下的獵物被「同化」→ 對應器官表現 +1（上限 Ⅴ；不再變人形）=====
       const hi = this.hue | 0;
       const prevLv = this.levi.muts[hi] || 0;
-      this.levi.muts[hi] = prevLv + 1;
+      const lv = Math.min(5, prevLv + 1);
+      this.levi.muts[hi] = lv;
+      if (typeof this.levi.onAssimilate === "function") this.levi.onAssimilate(hi);   // 觸發同化波（頭→尾）
       const def = (typeof MUT_DEFS !== "undefined") ? MUT_DEFS[hi] : null;
-      const feat = def ? (def.emoji + def.name) : "特徵";
-      const autoTag = (this.levi.hunt && this.levi.hunt.auto) ? "🧬 自動演化 · " : "";
-      huntMsg(autoTag + (prevLv === 0
-        ? `⚡ 整隻吞下！（第 ${this.levi.meals} 隻）→ 🧬 解鎖新特徵：${feat}！ —— 5 秒後重生`
-        : `⚡ 整隻吞下！（第 ${this.levi.meals} 隻）→ ${feat} 強化 Lv${prevLv + 1} —— 5 秒後重生`));
-      // human70：把「剛吃掉的顏色」回饋給自動演化總監，下一輪避開同色
+      const nm = def ? def.name : `器官 ${hi + 1}`;
+      const rl = (typeof mutRoman === "function") ? mutRoman(lv) : lv;
+      const autoTag = (this.levi.hunt && this.levi.hunt.auto) ? "自主同化 · " : "同化 · ";
+      huntMsg(autoTag + (prevLv >= 5
+        ? `${nm} ${rl} 已成熟 · 第 ${this.levi.meals} 次同化`
+        : prevLv === 0
+          ? `新器官 ${nm} ${rl} · 第 ${this.levi.meals} 次同化`
+          : `${nm} ${rl} · 第 ${this.levi.meals} 次同化`));
+      // 把「剛吞下的性狀」回饋給自主同化總監，下一輪避開同色
       if (this.levi.autoEvo) {
         this.levi.autoEvo.lastHue = hi;
         this.levi.autoEvo.target = -1;
