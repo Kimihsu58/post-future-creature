@@ -158,6 +158,7 @@ index.html?env=up&auto=1&autodelay=0&mut=red:4,blue:4,green:4,yellow:3,purple:4,
   - `perf_assim71.mjs` 四段壓力測 59.81–60.05 FPS、errors=[]。
   - 「看不到生物」：本地、`file://`、線上桌面與 390×844 手機模擬重測皆可見生物；曾遇一次 GitHub Pages 載入 transient（只到 HTML、腳本未執行、badge `--`），重測即恢復，未能重現持續空白，故加入 watchdog 明確提示。
   - 註：後續 headed 重測遇系統高負載／Chrome 啟動排程噪音（與首次狩獵音訊建立無關，draw JS 未同步升高），乾淨基準以本次 10.9 秒重測為主。
+  - **線上（commit `a03e785`）**：GitHub Pages 已服務 human71b（`audio.js?v=human71b`、`sketch.js?v=human71b`、其餘 `?v=human71`、徽章 `v71 ✓`）。`online71b.mjs` **18/18 ALL PASS**（watchdog 清除／`#load-error` 隱藏、SFX 預熱 ctx running、預設自主觀察、面板 304px／六器官完整體 2 餐 14.4 秒 30/30、線上簡報 11 頁 12 圖、`index.html`／簡報 HTML／PDF 17,374,375 B／PPTX 17,978,718 B／assets 三圖 SHA-256 與本地一致、0 error／非預期 404）。線上預設 autoplay 政策實測：載入後 ctx suspended、6.6 秒狩獵仍 suspended（`roar` 計數 1 但跳過）、無新增 >25ms 長幀（僅 startup 188.4ms／33.8ms）；受信任點擊後 running、點擊周邊無 >20ms gap、解鎖後 `SFX.roar()` 1.2ms。
 
 ### human71 基線
 
