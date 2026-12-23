@@ -40,7 +40,7 @@
 ## 資料來源
 
 - 畫面：`assets/` 截圖取自本地 `http://localhost:8083/` 的 `human73` 實機（1920×1080），涵蓋低分岔 S 彎與低位側枝的新枯樹、完全體 30/30 與 `v73 ✓` 徽章；`assimilation.jpg` 為無 HUD 的完全體同化波；`ui_default.jpg` 為 live 完全體 30/30 同化波；`ui_panel.jpg` 為同一時刻右下角 `#evo-panel` 的 @2x 放大；`sea_world.jpg` 沿用深海畫面（無枯樹、無版本徽章）。
-- 數據：`README.md`、`DEBUG_LOG.md` 與歷次驗證紀錄：human73 本機 headless Chrome **22/22** 行為檢查（含七個外部資源 `?v=human73`、枯樹 4＋2 變體幾何與有限頂點）；human72 本機 headless Chrome **22/22**（自然分枝重建）；human71 自主同化 125 秒零起始實測（9 餐、`[1,1,2,1,2,2]`、10 迴圈、0 違規）、28/30 → 30/30 完全體 14.5 秒 2 餐、同化波壓力測 59.86–60.09 FPS；human71b 熱修另以 120Hz 實機 headed Chrome 驗證第一次自主狩獵不再有 AudioContext 建立造成的 ~80ms 掉幀，並加 8 秒載入監看。
+- 數據：`README.md`、`DEBUG_LOG.md` 與歷次驗證紀錄：human73 本機 headless Chrome **22/22** 行為檢查（含七個外部資源 `?v=human73`、枯樹 4＋2 變體幾何與有限頂點）、線上 headless Chrome **22/22 ALL PASS**（完全體 2 餐 19.2 秒）；human72 本機 headless Chrome **22/22**（自然分枝重建）；human71 自主同化 125 秒零起始實測（9 餐、`[1,1,2,1,2,2]`、10 迴圈、0 違規）、28/30 → 30/30 完全體 14.5 秒 2 餐、同化波壓力測 59.86–60.09 FPS；human71b 熱修另以 120Hz 實機 headed Chrome 驗證第一次自主狩獵不再有 AudioContext 建立造成的 ~80ms 掉幀，並加 8 秒載入監看。
 - 環境幾何：`data/env.js`（`window.ENV_MESHES.stats`）9,480 頂點／17,042 三角面；近景枯樹 4 變體 1,144／1,386／1,195／1,276 頂點、遠景 2 變體 425／409 頂點。
 - 線稿器官圖示、6×5 同化量尺、骨白刻痕與 accent 規則同步自 `sketch.js` / `style.css` / `leviathan.js`。
 - 視覺方向：深淵炭黑／頁岩、暖骨白、克制鏽紅／海藻綠／冷霧；襯線標題、細線、低飽和器官色；不使用霓虹彩虹。

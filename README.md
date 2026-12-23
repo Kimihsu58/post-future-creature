@@ -167,6 +167,7 @@ index.html?env=up&auto=1&autodelay=0&mut=red:4,blue:4,green:4,yellow:3,purple:4,
   - 視覺抽查：軟體光柵化 `/tmp/env_compare_h73.png`、預設畫面 `/tmp/tree_probe/default_nohud.png` 與實機近景 `/tmp/h73_close/tree0.png`…`tree5.png`：近景大樹呈低分岔、歪斜粗幹、低位展開枝條與多層細枝，不再只剩直筒；0 console error。
   - `perf_assim71.mjs`（閒置／普通同化／完全體／反覆波）：1600×900 dpr2（畫布 3200×1800）四段皆 **59.99 FPS**；1920×1080 dpr1 **59.82／59.99／59.98／59.99 FPS**；errors `[]`。
   - 簡報同步：重拍含 human73 枯樹與 `v73` 徽章的十張截圖（`sea_world.jpg` 沿用無樹深海畫面），重建 11 頁 renders、PDF（**16,435,366 B**、11 頁 960×540pt）與 PPTX（**17,818,150 B**、11 slides／11 notes／`notesMasterIdLst`，metadata `human73`）；版面檢查第 10 頁 **0 issues**，第 3 頁僅既有 6 筆 `pin 35>28` 警告（非本輪改動）。
+  - **線上（commit `6302d31`）**：GitHub Pages 已服務 human73（七個外部資源全部 `?v=human73`，含 `data/env.js?v=human73`；徽章 `v73 ✓`）。`online73.mjs` **22/22 ALL PASS**：版本／快取、`ENV_MESHES.stats` 9,480 頂點／17,042 面與枯樹 4＋2 變體、watchdog／SFX 預熱、一般模式自主觀察 6 秒、面板 304px／六器官、focus 翼膜唯一 accent、完全體 2 餐 **19.2 秒** 到 30/30 只公告一次、3.8 秒完全體同化波、線上簡報 11 頁／12 圖全載入、`index.html`／簡報 HTML／PDF（16,435,366 B）／PPTX（17,818,150 B）／`assimilation.jpg`／`ui_panel.jpg`／`hero_default.jpg`／`ui_default.jpg`／`up_world.jpg`／`data/env.js` SHA-256 與本地一致、0 console error／非預期 404。另 live 預設 autoplay `gesture_probe.mjs`：徽章 `v73 ✓`、載入後 ctx suspended、6 秒自主狩獵 `roar=1` 被 gate 跳過、受信任點擊後 running／`unlocked=true`、點擊周邊無 >20ms gap、解鎖後 `SFX.roar()` 1.1ms 且 roar／bite／twist 正常計數。
 
 ### human72 逆世界枯樹自然分枝重建（2026-12-23）
 
