@@ -168,6 +168,7 @@ index.html?env=up&auto=1&autodelay=0&mut=red:4,blue:4,green:4,yellow:3,purple:4,
   - 視覺抽查 `/tmp/tree_probe/`（`default_nohud`、`toward_nearest`、`close_1`、`close_5`、`close_8`、`wide`）：微彎根張樹幹、上段分岔、多層細枝與漸細末梢，近景與遠景 silhouette 皆不再像直筒＋粗鹿角；0 console error。
   - `perf_assim71.mjs` 新樹效能（閒置／普通同化／完全體／反覆波）：1600×900 dpr2（畫布 3200×1800）**59.99／59.89／59.98／60.03 FPS**；1920×1080 dpr1 **59.98／59.97／59.98／59.99 FPS**；errors `[]`。
   - 簡報同步：重拍含新樹／`v72` 徽章的 up-world 圖片，重建 11 頁 renders、PDF（**19,560,672 B**、11 頁 960×540pt）與 PPTX（**18,743,556 B**、11 slides／11 notes／`notesMasterIdLst`，metadata `human72`）；版面檢查第 10 頁 **0 issues**，第 3 頁僅既有 6 筆 `pin 35>28` 警告（非本輪改動）。
+  - **線上（commit `e9880b5`）**：GitHub Pages 已服務 human72（`index.html` 全部 7 個 `?v=human72`，含 `data/env.js?v=human72`；徽章 `v72 ✓`）。`online72.mjs` **22/22 ALL PASS**：版本／快取、`ENV_MESHES.stats` 9,015 頂點／16,279 面與枯樹 4＋2 變體、載入 watchdog 與 SFX 預熱、一般模式自主觀察 6 秒、面板 304px／六器官、focus 翼膜唯一 accent、完全體 2 餐 14.3 秒 30/30 只公告一次、3.8 秒完全體同化波、線上簡報 11 頁／12 圖全載入、`index.html`／簡報 HTML／PDF／PPTX／`assimilation.jpg`／`ui_panel.jpg`／`hero_default.jpg`／`ui_default.jpg`／`up_world.jpg`／`data/env.js` SHA-256 與本地一致、0 console error／非預期 404。另 `gesture_probe.mjs` 線上預設 autoplay 政策：徽章 `v72 ✓`、載入後 ctx suspended、6 秒自主狩獵 `roar` 被 gate 跳過、受信任點擊後 running、點擊周邊無 >20ms gap、解鎖後 roar/bite/twist 正常。
 
 ### human71b 音訊／載入熱修（2026-12-23）
 
