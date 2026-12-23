@@ -716,9 +716,9 @@
       <div class="tcard">
         <h4>驗證與快取 <small>v71 BUILD</small></h4>
         <ul class="tlist">
-          <li><b>版本徽章</b>「版本 v71 ✓」；六個腳本與樣式快取查詢皆為 <b>?v=human71</b>。</li>
+          <li><b>版本徽章</b>「版本 v71 ✓」；音訊／入口熱修 <b>?v=human71b</b>，其餘 <b>?v=human71</b>。</li>
           <li><b>畫布</b> 1600×900 dpr2 → 3200×1800；1920×1080 dpr1 → 1920×1080；ssDensity 2。</li>
-          <li><b>零錯誤</b>：本機 20 項行為檢查全數通過（含面板 focus、視覺平滑不改玩法），無頁面例外。</li>
+          <li><b>零錯誤</b>：本機 21 項行為檢查全數通過（含面板 focus、視覺平滑不改玩法、快取與載入監看），無頁面例外。</li>
           <li><b>相容</b>：既有 ?env、?mut、?auto、?cam、?flash 等網址參數沿用。</li>
         </ul>
       </div>
@@ -728,7 +728,7 @@
     <div class="fleft"><span class="fdot"></span><span>深淵同化 · HUMAN71 / v71</span></div>
     <span class="pageno">10 / 11</span>
   </div>
-  <aside class="notes">技術管線分四段：Blender 5.2 用 Python 程序化建模並輸出 data/leviathan.js 與 data/env.js；p5.js WEBGL 載入頂點、面與材質，每幀更新波形、翼膜、觸手、六器官構造與姿態；human71 同化層以 MUT_DEFS 與 autoEvoStep 管理六器官、自主狩獵、同化掃描波與完全體儀式；最後進 framebuffer 做超取樣與後製。實測全場景 49,576 頂點、74,517 多邊形，執行時 135 個部件。同化波壓力測在 1600×900 dpr2（畫布 3200×1800）與 1920×1080 dpr1 各跑閒置、同化、完全體、反覆波四段，全部落在 59.86–60.09 FPS，且無 console 錯誤。本機 headless Chrome 20 項行為檢查全數通過：包含版本徽章與快取、自主同化觀察與冷卻、面板六器官／圖示／量尺／刻痕、focus 單一性狀 accent、orgVis 視覺平滑不改 muts、完成只觸發一次等。v71 的六個腳本與樣式快取查詢全部是 ?v=human71，徽章顯示「版本 v71 ✓」。</aside>
+  <aside class="notes">技術管線分四段：Blender 5.2 用 Python 程序化建模並輸出 data/leviathan.js 與 data/env.js；p5.js WEBGL 載入頂點、面與材質，每幀更新波形、翼膜、觸手、六器官構造與姿態；human71 同化層以 MUT_DEFS 與 autoEvoStep 管理六器官、自主狩獵、同化掃描波與完全體儀式；最後進 framebuffer 做超取樣與後製。實測全場景 49,576 頂點、74,517 多邊形，執行時 135 個部件。同化波壓力測在 1600×900 dpr2（畫布 3200×1800）與 1920×1080 dpr1 各跑閒置、同化、完全體、反覆波四段，全部落在 59.86–60.09 FPS，且無 console 錯誤。本機 headless Chrome 21 項行為檢查全數通過：包含版本徽章與快取、自主同化觀察與冷卻、面板六器官／圖示／量尺／刻痕、focus 單一性狀 accent、orgVis 視覺平滑不改 muts、完成只觸發一次等。v71 的版本徽章顯示「版本 v71 ✓」；音訊與入口腳本經 human71b 熱修（setup 預熱 AudioContext、8 秒載入監看），快取查詢為 ?v=human71b，其餘仍是 ?v=human71。</aside>
 </section>
 
 <!-- ══════════ 11 線上觀察 ══════════ -->

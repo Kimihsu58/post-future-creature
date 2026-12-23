@@ -82,15 +82,27 @@
   <div id="hunt-msg"></div>
 
   <!-- p5.js 本地版（離線可用）；模型資料必須在 sketch 之前載入 -->
+  <!-- human71b：載入監看（外部腳本卡住/太慢時不讓畫面靜默空白；setup 完成會自動撤掉） -->
+  <script>
+    window.__bootWatch = setTimeout(function () {
+      if (window.__bootOK) return;
+      window.__bootWatchFired = true;
+      var el = document.getElementById("load-error");
+      if (el && el.hidden) {
+        el.hidden = false;
+        el.textContent = "載入尚未完成 — 請重新整理；若一直沒有畫面，請確認瀏覽器已開啟 WebGL。";
+      }
+    }, 8000);
+  </script>
   <script src="lib/p5.min.js"></script>
   <script src="data/leviathan.js"></script>
   <script src="data/env.js"></script>
   <!-- 磁碟版版本號：sketch.js 會拿它跟 leviathan.js 的 LEVI_BUILD 比對 → HUD 徽章顯示 -->
   <script>window.BUILD_TAG = "human71";</script>
-  <script src="audio.js?v=human71"></script>
+  <script src="audio.js?v=human71b"></script>
   <script src="leviathan.js?v=human71"></script>
   <script src="walker.js?v=human71"></script>
   <script src="post.js?v=human71"></script>
-  <script src="sketch.js?v=human71"></script>
+  <script src="sketch.js?v=human71b"></script>
 </body>
 </html>

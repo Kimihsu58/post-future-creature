@@ -1,6 +1,6 @@
 # 深海圖靈利維坦 • 深淵同化
 
-Blender 5.2 Model & Topology × p5.js WEBGL · **human71**
+Blender 5.2 Model & Topology × p5.js WEBGL · **human71**（音訊／載入熱修 human71b）
 
 一隻程序化建模的深海蝠翼利維坦，在瀏覽器裡即時做頂點波浪游動、
 Voronoi 腹膜蠕動、生物螢光發光，並**自主漫遊一整片環境**。
@@ -81,7 +81,7 @@ python3 -m http.server 8083
 | `swallow` 吞下 | 吞下完成 | 下行玻璃琶音，尾巴一記柔和低頻 |
 | `evolve` 進化 | 每次同化完成 | 上行玻璃琶音，暖墊長音拉出儀式感 |
 
-- 瀏覽器自動播放政策：第一次點擊／按鍵才會解鎖 AudioContext。
+- 瀏覽器自動播放政策：第一次點擊／按鍵解鎖 AudioContext。`setup()` 先呼叫 `SFX.prewarm()`，把 `new AudioContext()` 約 60ms 的同步建立成本移入載入期；`gate()` 只在 context `state === "running"` 且未靜音時排聲音（尚未互動或被暫停時靜默、避免延遲補播），首次點擊／按鍵再由 `unlock()` 恢復。
 - master 後接壓限器與玻璃殘響；靜音狀態持久化（`localStorage.sfxMuted`）。
 
 ### 網址參數（方便分享 / 除錯）
@@ -131,7 +131,7 @@ index.html?env=up&auto=1&autodelay=0&mut=red:4,blue:4,green:4,yellow:3,purple:4,
 5. **六器官部件** — 背棘、蝠翼擴張、甲殼、代謝熱槽、背觸手、聲納刻度盤／環等，依 `orgVis` 平滑生長
 
 實測全場景 **49,576 頂點 / 74,517 多邊形**，執行時 **135 個部件**（`levi.parts`）。
-六器官每項 5 級，總分 30；`LEVI_BUILD`／`BUILD_TAG` 與快取查詢皆為 `human71`，HUD 徽章顯示「版本 v71 ✓」。
+六器官每項 5 級，總分 30；`LEVI_BUILD`／`BUILD_TAG` 與 HUD 徽章維持 `human71`／「版本 v71 ✓」；`audio.js`、`sketch.js` 經 `human71b` 熱修使用 `?v=human71b`，`leviathan.js`、`walker.js`、`post.js`、`style.css` 維持 `?v=human71`。
 
 ## 重建模型
 
@@ -143,6 +143,23 @@ index.html?env=up&auto=1&autodelay=0&mut=red:4,blue:4,green:4,yellow:3,purple:4,
 輸出 `models/leviathan.obj`（Blender 拓撲）與 `data/leviathan.js`（p5.js 讀取的資料，請勿手改）。
 
 ## 近期驗證（本機 headless Chrome + `http://localhost:8083`）
+
+### human71b 音訊／載入熱修（2026-12-23）
+
+- **症狀**：使用者回報「感覺角色有點卡卡」與「看不到生物」。
+- **根因（實測）**：120Hz ProMotion（1512×982 dpr2）headed Chrome 中，第一次自主狩獵（約 6.4 秒）出現 78–79ms 長幀；human70 也有 79ms，human71 draw JS 平均 8.68ms vs human70 8.62ms（非新視覺造成）。拆解 `SFX.ensure()` 首次 65.1ms，其中 `new AudioContext()` 同步建立 60.1ms；`SFX.roar()` 在狩獵開始的 draw 內一次建立 AudioContext。
+- **修法**：`audio.js` 新增 `prewarm()`／`gate()`／`audioFailed`；`setup()` 先預熱（成本移入載入期），`gate()` 只在 context `state==="running"` 且未靜音時排聲，`unlock()` 於首次 pointer/key 互動恢復；`new AudioContext()` 失敗安全降級不阻斷啟動。`index.html` 加 8 秒 inline 載入 watchdog：外部腳本卡住／太慢時顯示 `#load-error`（「載入尚未完成 — 請重新整理；若一直沒有畫面，請確認瀏覽器已開啟 WebGL。」），setup 成功清除、`showFatal()` 保留明確錯誤。`audio.js`／`sketch.js` 改 `?v=human71b`，其餘維持 `?v=human71`，徽章仍 `v71 ✓`。
+- **驗證**：
+  - `verify71b_local.mjs`：**21/21 通過**，0 console error（含選擇性快取、watchdog 清除、SFX 預熱）。
+  - 120Hz headed Chrome 乾淨重測（10.9 秒、630 draw）：draw JS 平均 8.73／max **18.4ms**，draw 間隔平均 **16.67ms**／p95 17.2／p99 19.2／max **20.1ms**；6.4 秒原本的 78ms 建立 hitch 消失。`AudioContext` 建構失敗模擬：頁面照常啟動（`__bootOK=true`、badge `v71 ✓`、133 frames、`audioFailed=true`、0 error）。
+  - headless 30 秒（1512×982 dpr2）：draw JS 平均 8.82／max 18.6ms；全段僅 startup 231ms 與一次進食 32.8ms 長幀，無 6 秒 80ms 停頓。
+  - 真實 Chrome 自動播放政策（`gesture_probe.mjs`）：載入後 context 存在且 suspended；6.5 秒自主狩獵進行中仍 suspended、`counts.roar=1` 但不排音、無新增 >25ms gap；CDP 受信任點擊後 `running`、`userActive=true`、點擊周邊無 >20ms gap；解鎖後 `SFX.roar()` 1ms、bite/twist counts 正常增加。
+  - `watchdog_probe.mjs`：封鎖 `sketch.js*` 時 3 秒前 banner 隱藏；9 秒後顯示上述提示（`watchFired=true`、badge `--`、0 script exception）。
+  - `perf_assim71.mjs` 四段壓力測 59.81–60.05 FPS、errors=[]。
+  - 「看不到生物」：本地、`file://`、線上桌面與 390×844 手機模擬重測皆可見生物；曾遇一次 GitHub Pages 載入 transient（只到 HTML、腳本未執行、badge `--`），重測即恢復，未能重現持續空白，故加入 watchdog 明確提示。
+  - 註：後續 headed 重測遇系統高負載／Chrome 啟動排程噪音（與首次狩獵音訊建立無關，draw JS 未同步升高），乾淨基準以本次 10.9 秒重測為主。
+
+### human71 基線
 
 - `verify71_local.mjs`：**20/20 通過**，含下列新檢查與既有回歸，全數零 console 錯誤：
   - **panel focus**：休眠時 focus 為 null；鎖定翼膜時僅目標列與量尺 group 1 吃 accent `92 138 170`，其他列維持骨白 `rgba(232, 221, 202, 0.86)`。

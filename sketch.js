@@ -80,6 +80,8 @@ const CAM_LABELS = { orbit: "自由軌道", follow: "跟隨追蹤", head: "頭�
 // 顯示致命錯誤：大紅條（模型載入失敗等，絕不靜默）
 // ---------------------------------------------------------------------------
 function showFatal(msg) {
+  if (typeof clearTimeout === "function") clearTimeout(window.__bootWatch);
+  window.__bootOK = true;   // 已走明確錯誤路徑，不讓載入監看覆寫訊息
   const el = document.getElementById("load-error");
   el.hidden = false;
   el.textContent = "⚠️ " + msg;
@@ -376,6 +378,16 @@ function setup() {
   if (q.has("pitch")) camState.pitch = parseFloat(q.get("pitch"));
   if (q.has("dist")) camState.dist = parseFloat(q.get("dist"));
   frameRate(60);
+  // human71b：預熱 AudioContext（實測 new AudioContext() ~60ms）；成本留在載入期，
+  //   避免第一次自主狩獵聲音在動畫中同步建立造成 80ms 掉幀。不能/不該出聲時 gate() 會靜默。
+  if (window.SFX && typeof SFX.prewarm === "function") SFX.prewarm();
+  // human71b：載入完成 → 撤掉載入監看（若剛才慢載入已顯示提示，一併收掉）
+  window.__bootOK = true;
+  clearTimeout(window.__bootWatch);
+  if (window.__bootWatchFired) {
+    const le = document.getElementById("load-error");
+    if (le) le.hidden = true;
+  }
   console.log(`[setup] walkers=${walkers.length} meals=${levi.meals} env=${env}`);  // 除錯：初始狀態
 }
 

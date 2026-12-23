@@ -18,51 +18,76 @@ const SFX = {
   verb: null,        // 玻璃殘響：短延遲＋回授＋低通（鈴音餘韻）
   verbSend: null,
   noiseBuf: null,
+  userActive: false,       // 第一次指標/鍵盤互動後才允許排聲音
+  audioFailed: false,      // AudioContext 無法建立時不再重試，也不能讓 setup 掛掉
   muted: (typeof localStorage !== "undefined" && localStorage.getItem("sfxMuted") === "1"),
   // 除錯計數：各音效被呼叫次數（CDP 驗證「事件真的有觸發音效」用）
   counts: { roar: 0, bite: 0, twist: 0, swallow: 0, evolve: 0 },
 
-  // ---- 基礎：惰性建立 AudioContext（瀏覽器要求使用者互動後才能出聲） ----
+  // ---- 基礎：AudioContext（瀏覽器要求使用者互動後才能出聲） ----
+  // human71b：new AudioContext() 實測同步阻塞 ~60ms（macOS Chromium）。在 setup 先預熱，
+  //   把成本放進載入期，避免第 6 秒第一次自主狩獵（或吞食）時在動畫中掉幀。
+  //   被自動播放政策暫停時 gate() 回 null → 不排入稍後才補播的殘留節點。
+  prewarm() { this.ensure(); },
+
   ensure() {
-    if (!this.ctx) {
+    if (!this.ctx && !this.audioFailed) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      this.ctx = new AC();
-      // 2 秒白噪音 buffer（空氣墊的原料，只做一次）
-      const n = Math.floor(this.ctx.sampleRate * 2);
-      this.noiseBuf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
-      const d = this.noiseBuf.getChannelData(0);
-      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-      // master → 壓限器 → 喇叭（多層鈴音疊加時不破音）
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.85;
-      this.comp = this.ctx.createDynamicsCompressor();
-      this.comp.threshold.value = -16;
-      this.comp.ratio.value = 4;
-      this.comp.knee.value = 14;
-      this.master.connect(this.comp);
-      this.comp.connect(this.ctx.destination);
-      // 玻璃殘響：0.17 秒延遲＋0.30 回授＋2.2kHz 低通 → 鈴音在空間裡輕輕迴盪
-      this.verb = this.ctx.createDelay(0.5);
-      this.verb.delayTime.value = 0.17;
-      const fb = this.ctx.createGain();
-      fb.gain.value = 0.30;
-      const damp = this.ctx.createBiquadFilter();
-      damp.type = "lowpass";
-      damp.frequency.value = 2200;
-      this.verbSend = this.ctx.createGain();
-      this.verbSend.gain.value = 0.34;
-      this.verbSend.connect(this.verb);
-      this.verb.connect(damp);
-      damp.connect(fb);
-      fb.connect(this.verb);
-      damp.connect(this.master);
+      if (!AC) { this.audioFailed = true; return null; }
+      try {
+        this.ctx = new AC();
+        // 2 秒白噪音 buffer（空氣墊的原料，只做一次）
+        const n = Math.floor(this.ctx.sampleRate * 2);
+        this.noiseBuf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
+        const d = this.noiseBuf.getChannelData(0);
+        for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+        // master → 壓限器 → 喇叭（多層鈴音疊加時不破音）
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : 0.85;
+        this.comp = this.ctx.createDynamicsCompressor();
+        this.comp.threshold.value = -16;
+        this.comp.ratio.value = 4;
+        this.comp.knee.value = 14;
+        this.master.connect(this.comp);
+        this.comp.connect(this.ctx.destination);
+        // 玻璃殘響：0.17 秒延遲＋0.30 回授＋2.2kHz 低通 → 鈴音在空間裡輕輕迴盪
+        this.verb = this.ctx.createDelay(0.5);
+        this.verb.delayTime.value = 0.17;
+        const fb = this.ctx.createGain();
+        fb.gain.value = 0.30;
+        const damp = this.ctx.createBiquadFilter();
+        damp.type = "lowpass";
+        damp.frequency.value = 2200;
+        this.verbSend = this.ctx.createGain();
+        this.verbSend.gain.value = 0.34;
+        this.verbSend.connect(this.verb);
+        this.verb.connect(damp);
+        damp.connect(fb);
+        fb.connect(this.verb);
+        damp.connect(this.master);
+      } catch (e) {
+        this.ctx = null;
+        this.audioFailed = true;
+        return null;
+      }
     }
-    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+    if (!this.ctx) return null;
+    if (this.userActive && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
     return this.ctx;
   },
 
-  unlock() { this.ensure(); },
+  // 只有「已建立且正在運作」的 context 才排聲音（靜音 / 尚未互動 / 暫停中都不排）
+  gate() {
+    if (this.muted) return null;
+    const c = this.ctx || this.ensure();
+    return c && c.state === "running" ? c : null;
+  },
+
+  unlock() {
+    this.userActive = true;
+    const c = this.ensure();
+    if (c && c.state === "suspended") c.resume().catch(() => {});
+  },
 
   setMuted(m) {
     this.muted = !!m;
@@ -133,8 +158,8 @@ const SFX = {
   // ==========================================================================
   roar({ dur = 1.3, f0 = 96, f1 = 58, amp = 0.40, when = 0 } = {}) {
     this.counts.roar++;
-    const c = this.ensure();
-    if (!c || this.muted) return;
+    const c = this.gate();
+    if (!c) return;
     const t = c.currentTime + when;
     const D = Math.max(0.5, dur);
     const out = c.createGain();
@@ -239,8 +264,8 @@ const SFX = {
   // 咬擊：玻璃輕叩（兩顆高音鈴）＋低頻軟咚（嘴闔上的重量感）
   bite() {
     this.counts.bite++;
-    const c = this.ensure();
-    if (!c || this.muted) return;
+    const c = this.gate();
+    if (!c) return;
     const t = c.currentTime;
     this._bell(t, 1760, 0.10, 0.20, -0.25);
     this._bell(t + 0.012, 2349, 0.06, 0.16, 0.25);
@@ -263,8 +288,8 @@ const SFX = {
   // ==========================================================================
   twist({ dur = 1.2, when = 0 } = {}) {
     this.counts.twist++;
-    const c = this.ensure();
-    if (!c || this.muted) return;
+    const c = this.gate();
+    if (!c) return;
     const t = c.currentTime + when;
     const SCALE = [587.33, 659.25, 783.99, 880.0, 987.77, 1174.66];   // D 大調五聲
     const n = Math.max(3, Math.round(dur * 5));               // 每秒約 5 顆（疏＝不吵）
@@ -280,8 +305,8 @@ const SFX = {
   // 吞食完成：下行玻璃琶音（最後一顆顆粒落下）＋柔和低頻「吞」的重量
   swallow() {
     this.counts.swallow++;
-    const c = this.ensure();
-    if (!c || this.muted) return;
+    const c = this.gate();
+    if (!c) return;
     const t = c.currentTime;
     const NOTES = [1174.66, 987.77, 830.61, 659.25, 523.25];
     NOTES.forEach((f, i) => this._bell(t + i * 0.075, f, 0.11 - i * 0.012,
@@ -302,8 +327,8 @@ const SFX = {
   // 進化（解鎖/強化特徵）：上行玻璃琶音＋暖墊長音 → 莊嚴的「升級」儀式感
   evolve() {
     this.counts.evolve++;
-    const c = this.ensure();
-    if (!c || this.muted) return;
+    const c = this.gate();
+    if (!c) return;
     const t = c.currentTime;
     const NOTES = [392.00, 493.88, 587.33, 783.99, 987.77];
     NOTES.forEach((f, i) => this._bell(t + i * 0.11, f, 0.12, 1.6, i % 2 ? 0.40 : -0.40));
