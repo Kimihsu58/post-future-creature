@@ -1,6 +1,6 @@
 # 深海圖靈利維坦 • 深淵同化
 
-Blender 5.2 Model & Topology × p5.js WEBGL · **human71**（音訊／載入熱修 human71b）
+Blender 5.2 Model & Topology × p5.js WEBGL · **human72**（逆世界枯樹自然分枝重建；沿用 human71 深淵同化與 human71b 音訊／載入熱修）
 
 一隻程序化建模的深海蝠翼利維坦，在瀏覽器裡即時做頂點波浪游動、
 Voronoi 腹膜蠕動、生物螢光發光，並**自主漫遊一整片環境**。
@@ -112,7 +112,7 @@ index.html?env=up&auto=1&autodelay=0&mut=red:4,blue:4,green:4,yellow:3,purple:4,
 - **利維坦自主巡游**：正弦合成游走方向、限制轉速、入彎側傾、上浮抬頭／下潛低頭；深度 −9.2 ~ −1.6 起伏，水平半徑 20 起柔性拉回、硬邊界 34。前方 15 個候選偏移方向（0、±0.28、±0.58、±0.95、±1.35、±1.75、±2.4、±3.14 弧度）搭配 0.25／0.9／1.8 秒三個前視取樣；同側 +0.65／對側 −0.65 遲滯；貼障礙時在 85% 位移處觸發切線滑行並補償到 95%。`?speed=` 同時控制波浪頻率與前進速度。
 - **三種相機**：自由環視（目標點軟跟生物）、跟隨追蹤、頭部特寫。
 - **深海（sea）**：110×110 海床沙丘、8 顆半埋礁岩（半徑 9–41）、360 顆海洋雪＋80 顆上升氣泡、6 道冷白光柱、3 處鯨落殘骨、40 片地面碎屑。
-- **逆世界（up，怪奇物語風）**：同片海床換成乾裂暗紅土；9 棵近景枯樹＋14 棵遠景剪影、5 條藤蔓、360 顆灰燼＋80 顆上升餘燼、40 片地面碎屑、3 處骨骸堆、中央遠處巨大四足黑影（高塔＋撐地粗腳＋垂落觸鬚）與 8 層紅色風暴光暈。紅色雙閃初始等待 4 秒、閃 0.55 秒、後續間隔 `3.5 + random×5` 秒（約每 4–9 秒一次），伴隨地面折線電光與 9 朵暗紅雲團。
+- **逆世界（up，怪奇物語風）**：同片海床換成乾裂暗紅土；9 棵近景枯樹＋14 棵遠景剪影（human72 重建：微彎根張樹幹＋四層遞迴分枝〔主枝→次枝→細枝→末梢〕＋垂掛藤蔓，4＋2 變體）、5 條藤蔓、360 顆灰燼＋80 顆上升餘燼、40 片地面碎屑、3 處骨骸堆、中央遠處巨大四足黑影（高塔＋撐地粗腳＋垂落觸鬚）與 8 層紅色風暴光暈。紅色雙閃初始等待 4 秒、閃 0.55 秒、後續間隔 `3.5 + random×5` 秒（約每 4–9 秒一次），伴隨地面折線電光與 9 朵暗紅雲團。樹木位置、障礙半徑、陰影、風擺與配色不變。
 - **畫質後製**（`post.js`）：場景先畫進 framebuffer、2× 超取樣（`ssDensity=2`，平均幀時偏高時自動降檔），再經 Bloom、FXAA、ACES、色散、銳化、暗角與顆粒。`?post=0`、`?fx=0`、`?ss=1` 可做 A/B 比對。
 - **材質與氛圍**：程序化微觀凹凸、Blinn-Phong 高光、假環境光遮蔽、半球環境光、森林風擺、上升微粒、雲隙微閃、深海光柱、大尺度地表色斑、遠景山脊、接地陰影與深海底光。
 
@@ -130,8 +130,8 @@ index.html?env=up&auto=1&autodelay=0&mut=red:4,blue:4,green:4,yellow:3,purple:4,
 4. **程序化觸手 ×16** — 頭頂環 6＋面下腕足 6＋腹部垂鬚 4；每幀重算路徑，`?tent=` 控制晃幅
 5. **六器官部件** — 背棘、蝠翼擴張、甲殼、代謝熱槽、背觸手、聲納刻度盤／環等，依 `orgVis` 平滑生長
 
-實測全場景 **49,576 頂點 / 74,517 多邊形**，執行時 **135 個部件**（`levi.parts`）。
-六器官每項 5 級，總分 30；`LEVI_BUILD`／`BUILD_TAG` 與 HUD 徽章維持 `human71`／「版本 v71 ✓」；`audio.js`、`sketch.js` 經 `human71b` 熱修使用 `?v=human71b`，`leviathan.js`、`walker.js`、`post.js`、`style.css` 維持 `?v=human71`。
+實測本體全場景 **49,576 頂點 / 74,517 多邊形**，執行時 **135 個部件**（`levi.parts`）。逆世界環境（`window.ENV_MESHES`）為 **9,015 頂點 / 16,279 三角面**（human72；原 8,622 / 15,788），其中近景枯樹 4 變體 1,156／1,177／1,097／1,224 頂點、遠景 2 變體各 358 頂點。
+六器官每項 5 級，總分 30；`LEVI_BUILD`／`BUILD_TAG` 與 HUD 徽章為 `human72`／「版本 v72 ✓」。七個外部資源全部使用破快取查詢：`style.css?v=human72`、`data/env.js?v=human72`、`audio.js?v=human72`、`leviathan.js?v=human72`、`walker.js?v=human72`、`post.js?v=human72`、`sketch.js?v=human72`（`data/leviathan.js` 未變更、不帶查詢）。
 
 ## 重建模型
 
@@ -142,7 +142,32 @@ index.html?env=up&auto=1&autodelay=0&mut=red:4,blue:4,green:4,yellow:3,purple:4,
 
 輸出 `models/leviathan.obj`（Blender 拓撲）與 `data/leviathan.js`（p5.js 讀取的資料，請勿手改）。
 
+逆世界環境（石頭 ×5、枯樹 ×4、遠景樹 ×2、藤蔓 ×3）：
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background \
+  --python blender/build_env.py
+```
+
+輸出 `models/env.obj` 與 `data/env.js`（`window.ENV_MESHES`）。`human72` 的 `build_tree()` 以微彎根張樹幹、上段主枝分岔、四層遞迴分枝、末梢漸細與垂掛藤蔓重建枯樹；JS 端只做實例化，不動位置、碰撞、陰影與風擺。
+
 ## 近期驗證（本機 headless Chrome + `http://localhost:8083`）
+
+### human72 逆世界枯樹自然分枝重建（2026-12-23）
+
+- **症狀**：使用者回饋「樹的部分還需要調整」。檢視預設逆世界與近景截圖，枯樹仍像直立圓柱／電話筒、樹頂平截，只有少數粗短鹿角狀枝；缺少細枝、樹冠層次與自然收尖。
+- **根因**：human64 為避免「下寬上窄」把樹幹收斂率降到 24%，但 74% 高度以上仍是一根直筒直衝到頂；僅 4 條粗主枝＋9 條短枝，枝端半徑偏粗且分叉少。
+- **修法**：`blender/build_env.py` `build_tree()` 重寫：
+  - 微彎＋緩收斂的根張樹幹（基部 22% 波瓣板根，z≈-0.10 → 分岔高度 0.57–0.66），不再直筒到頂。
+  - 上段分岔主枝（近景 3／遠景 2）以四層遞迴 `grow()` 長出次枝→細枝→末梢（depth 3→0，每層子枝 2–3 條，半徑漸細至末梢最小 0.0011，尖端封閉不截斷，細枝微垂不穿地）。
+  - 主枝／次枝中段垂掛藤蔓（近景 3–6 條、遠景 2 條，蜿蜒不穿地）。
+  - `data/env.js`／`models/env.obj` 重建：`ENV_MESHES.stats` **9,015 頂點／16,279 三角面**（原 8,622／15,788），近景枯樹 4 變體 1,156／1,177／1,097／1,224 頂點、遠景 2 變體各 358 頂點（原 322）；`data/env.js` 387,040 B（原 369,514 B）、`models/env.obj` 1,261,228 B（原 1,218,707 B）。
+  - 版本升 `human72`：`BUILD_TAG="human72"`、`LEVI_BUILD="human72"`，七個外部資源全部 `?v=human72`（新增 `data/env.js?v=human72`）。樹木位置、障礙半徑 2.2、陰影、風擺與配色沿用，玩法／六器官／URL 參數不變。
+- **驗證**：
+  - `python3 -m py_compile blender/build_env.py`、`node --check leviathan.js` 通過；`verify72_local.mjs` **22/22 passed**、0 console error（版本徽章「版本 v72 ✓」、七個 `?v=human72`、枯樹 4＋2 變體與有限頂點／z 範圍／面數，連同既有自主同化／面板 focus／視覺平滑／watchdog／SFX 檢查）。
+  - 視覺抽查 `/tmp/tree_probe/`（`default_nohud`、`toward_nearest`、`close_1`、`close_5`、`close_8`、`wide`）：微彎根張樹幹、上段分岔、多層細枝與漸細末梢，近景與遠景 silhouette 皆不再像直筒＋粗鹿角；0 console error。
+  - `perf_assim71.mjs` 新樹效能（閒置／普通同化／完全體／反覆波）：1600×900 dpr2（畫布 3200×1800）**59.99／59.89／59.98／60.03 FPS**；1920×1080 dpr1 **59.98／59.97／59.98／59.99 FPS**；errors `[]`。
+  - 簡報同步：重拍含新樹／`v72` 徽章的 up-world 圖片，重建 11 頁 renders、PDF（**19,560,672 B**、11 頁 960×540pt）與 PPTX（**18,743,556 B**、11 slides／11 notes／`notesMasterIdLst`，metadata `human72`）；版面檢查第 10 頁 **0 issues**，第 3 頁僅既有 6 筆 `pin 35>28` 警告（非本輪改動）。
 
 ### human71b 音訊／載入熱修（2026-12-23）
 
@@ -184,10 +209,13 @@ leviathan.js        模型容器 + 漫遊/游動/觸手路徑/抽象形變 + 雙
 walker.js           地行獸群：六腳步態、避障、同伴讓位、吞食與色相輪替重生
 post.js             後製著色器：Bloom/FXAA/ACES/色散/銳化/暗角/顆粒
 audio.js            Web Audio 程序合成音效（roar/bite/twist/swallow/evolve）
-blender/build_leviathan.py   Blender 5.2 程序化建模腳本
+blender/build_leviathan.py   Blender 5.2 程序化建模腳本（本體）
+blender/build_env.py         Blender 5.2 程序化建模腳本（石頭／枯樹／遠景樹／藤蔓）
 data/leviathan.js   模型資料（自動產生）
+data/env.js         逆世界環境變體資料（自動產生；human72 枯樹重建）
 lib/p5.min.js       p5.js 1.9.4 本地版
 models/leviathan.obj  Blender 匯出的 OBJ
+models/env.obj       Blender 匯出的環境 OBJ
 presentation/       11 頁繁中簡報（HTML/CSS + assets + renders + PDF + PPTX）
 _old/               專案舊檔（保留備份）
 ```

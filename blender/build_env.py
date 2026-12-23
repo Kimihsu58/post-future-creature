@@ -3,7 +3,7 @@
 # ----------------------------------------------------------------------------
 # 用數學在 Blender 裡「長」出環境道具（取代舊版 JS 即時疊出來的低模）：
 #   1. rocks    ×5 變體 — 細分 icosphere + 多倍頻柏林雜訊位移 + 崩缺削邊
-#   2. trees    ×4 變體 — 根張樹幹（波瓣橫截面）+ 下垂枯枝 + 垂掛藤蔓
+#   2. trees    ×4 變體 — 微彎根張樹幹 + 多層次分枝（主枝/次枝/細枝/末梢）+ 垂掛藤蔓
 #   3. treesFar ×2 變體 — 遠景剪影樹（更少面數，霧裡只看輪廓）
 #   4. vines    ×3 變體 — 蜿蜒地面藤蔓（疙瘩半徑起伏）
 #
@@ -194,147 +194,180 @@ def build_rock(idx):
 
 
 # ============================================================================
-# 2. 枯樹變體（單位高 1、基座 z≈0）：根張樹幹 + 下垂枯枝 + 垂掛藤蔓
-#    JS 端乘樹高 h、放到 gz-1.2 → 樹梢正好在 gz-1.2+h（風擺權重 0→1）
+# 2. 枯樹變體（單位高 1、基座 z≈0）：彎曲樹幹 + 多層次分枝 + 垂掛藤蔓
+#    JS 端乘樹高 h、放到 gz-1.2 → 樹梢在 gz-1.2+h 附近（風擺權重 0→1）
 # ============================================================================
 
 def build_tree(idx, far=False):
-    verts, faces = [], []
-    rnd = random.Random(4000 + idx + (100 if far else 0))
-    N = 7 if far else 11                       # 樹幹環數（遠景少一點面）
+    """自然枯樹：彎曲樹幹 → 上段主枝分岔 → 次級枝 → 細枝 → 末梢枯枝，末端漸細不截斷。
 
-    # ---- 樹幹路徑：微彎 + 側向飄（單位高）----
+    單位高 1、基座 z≈0：JS 端乘樹高 h、放到 gz-1.2。
+    以遞迴分枝取代直筒＋粗短鹿角枝；總高度仍收在 1.0 附近，位置/障礙半徑/風擺不變。
+    """
+    verts, faces = [], []
+    rnd = random.Random(4200 + idx * 37 + (900 if far else 0))
+    hangs = []
+    z_limit = 1.04
+
+    # 各層分枝參數（主枝 depth=3 → 次枝 2 → 細枝 1 → 末梢 0）
+    sides_by_depth = {3: 4 if far else 6, 2: 4 if far else 5,
+                      1: 3 if far else 4, 0: 3}
+    segs_by_depth = {3: 4 if far else 5, 2: 3 if far else 4,
+                     1: 2 if far else 3, 0: 2}
+
+    def grow(start, dirv, length, r0, depth, min_r=0.0011):
+        """長一條彎曲漸細的枝條，再從中上段分出子枝（減少直線感與鹿角感）。"""
+        sides = sides_by_depth[depth]
+        segs = segs_by_depth[depth]
+        p = start.copy()
+        d = dirv.normalized()
+        pts = [p.copy()]
+        for i in range(segs):
+            f = (i + 1) / segs
+            wig = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1),
+                          rnd.uniform(-0.45, 0.65)))
+            wig *= 0.16 if depth >= 2 else 0.24
+            # 細枝越往末梢越微微下垂，但不會插入地面
+            if depth <= 1 and f > 0.50:
+                wig.z -= 0.20 * (f - 0.50) / 0.50
+            d = (d + wig).normalized()
+            step = length / segs
+            if p.z + d.z * step < 0.035:
+                d.z = abs(d.z) + 0.18
+                d.normalize()
+            p = p + d * step
+            if p.z > z_limit:
+                p.z = z_limit
+            if p.z < 0.035:
+                p.z = 0.035
+            pts.append(p.copy())
+
+        rads = [max(min_r, r0 * (1.0 - 0.92 * ((i / segs) ** 0.9)))
+                for i in range(segs + 1)]
+        ring_tube(verts, faces, pts, rads, sides, cap_tip=True, cap_base=False)
+        if depth >= 2:
+            hangs.append(pts[max(1, segs // 2)])
+
+        if depth <= 0:
+            return
+        if depth == 3:
+            n_kids = 2 if far else 3
+        elif depth == 2:
+            n_kids = 2
+        else:
+            n_kids = 1 if far else rnd.choice([1, 2])
+        if far and depth == 2:
+            n_kids = 2
+        t_slots = {1: [0.56], 2: [0.42, 0.74], 3: [0.34, 0.58, 0.80]}[n_kids]
+        if rnd.random() < 0.5:
+            t_slots = list(reversed(t_slots))
+        base_ang = rnd.uniform(0, TAU)
+        step_ang = TAU / max(1, n_kids) + rnd.uniform(-0.25, 0.25)
+        for j in range(n_kids):
+            t = max(0.22, min(0.88, t_slots[j] + rnd.uniform(-0.035, 0.035)))
+            fi = t * segs
+            i0 = min(segs - 1, int(fi))
+            frac = fi - i0
+            bp = pts[i0].lerp(pts[i0 + 1], frac)
+            pr = rads[i0] * (1.0 - frac) + rads[i0 + 1] * frac
+            tan = (pts[i0 + 1] - pts[i0]).normalized()
+            ref = Vector((0, 0, 1)) if abs(tan.z) < 0.80 else Vector((1, 0, 0))
+            u = tan.cross(ref).normalized()
+            v = tan.cross(u).normalized()
+            ang = base_ang + j * step_ang + rnd.uniform(-0.35, 0.35)
+            spread = rnd.uniform(0.68, 1.10) if depth >= 2 else rnd.uniform(0.60, 1.02)
+            side = u * math.cos(ang) + v * math.sin(ang)
+            lift = 0.20 if depth >= 2 else 0.07
+            cd = (tan * math.cos(spread) + side * math.sin(spread) +
+                  Vector((0, 0, lift))).normalized()
+            if cd.z < -0.18:
+                cd.z = -0.18
+                cd.normalize()
+            clen = length * rnd.uniform(0.46, 0.66)
+            cr0 = max(0.0014, min(pr * 0.72, pr * rnd.uniform(0.54, 0.68)))
+            grow(bp, cd, clen, cr0, depth - 1)
+
+    # ---- 樹幹：根張 → 緩慢收斂的微彎曲線（不出現直筒柱子）----
+    N = 8 if far else 12
+    z_fork = rnd.uniform(0.57, 0.66)
     lean_a = rnd.uniform(0, TAU)
-    lean = rnd.uniform(0.05, 0.13) + (0.05 if far else 0)
-    trunk_r = 0.062 if far else 0.055
-    pts, radii, lobe_amps = [], [], []
+    lean = rnd.uniform(0.075, 0.135) + (0.03 if far else 0.0)
+    ph = rnd.uniform(0, TAU)
+    trunk_r = 0.041 if far else 0.039
+    tpts, trads, tlobes = [], [], []
     for i in range(N + 1):
         f = i / N
-        x = math.cos(lean_a) * lean * f * f + math.sin(f * 5.3 + idx) * 0.016
-        y = math.sin(lean_a) * lean * f * f + math.cos(f * 4.1 + idx) * 0.014
-        z = -0.10 + 1.10 * f                    # 底部埋 0.10、樹梢 1.0
-        pts.append(Vector((x, y, z)))
-        # human64：樹幹再收斂成更直的柱狀 → 收斂率 34%→24%
-        r = trunk_r * (1.0 - 0.24 * f)
-        if f < 0.18:                            # 根張：基部外擴（板根）
-            r *= 1.0 + 0.55 * ((0.18 - f) / 0.18) ** 1.8
-        radii.append(r)
-        # 根張的 6 棱波瓣只長在最下面幾環，往上快速淡出
-        lobe_amps.append(0.20 * max(0.0, (0.16 - f) / 0.16))
-    ring_tube(verts, faces, pts, radii, 8 if not far else 5,
-              lobe_n=6, lobe_amps=lobe_amps, lobe_ph=idx * 0.9,
+        x = (math.cos(lean_a) * lean * (f ** 1.65)
+             + math.sin(f * 5.2 + ph) * 0.024 * math.sin(math.pi * f)
+             + math.sin(f * 2.6 + ph * 0.7) * 0.014 * f)
+        y = (math.sin(lean_a) * lean * (f ** 1.65)
+             + math.cos(f * 4.3 + ph * 1.3) * 0.022 * math.sin(math.pi * f))
+        z = -0.10 + (z_fork + 0.10) * f
+        tpts.append(Vector((x, y, z)))
+        r = trunk_r * (1.0 - 0.30 * f)
+        if f < 0.22:                            # 板根外擴（只留在基部）
+            r *= 1.0 + 0.78 * ((0.22 - f) / 0.22) ** 1.8
+        trads.append(r)
+        tlobes.append(0.26 * max(0.0, (0.22 - f) / 0.22) ** 1.3)
+    ring_tube(verts, faces, tpts, trads, 6 if far else 9,
+              lobe_n=5, lobe_amps=tlobes, lobe_ph=idx * 0.9,
               cap_tip=True, cap_base=True)
 
-    hangs = []                                  # 掛點（垂掛藤蔓從這裡垂下）
+    # ---- 主枝：在上段不同高度分岔（樹冠集中在上半，下段留乾淨樹幹）----
+    top = tpts[-1]
+    axis = (tpts[-1] - tpts[-2]).normalized()
+    az0 = rnd.uniform(0, TAU)
+    attach_fs = [0.84, 1.0] if far else [0.78, 0.89, 1.0]
+    for li, af in enumerate(attach_fs):
+        fi = af * N
+        i0 = min(N - 1, int(fi))
+        frac = fi - i0
+        start = tpts[i0].lerp(tpts[i0 + 1], frac)
+        tr_at = trads[i0] * (1.0 - frac) + trads[i0 + 1] * frac
+        # 一主枝往樹冠中央延伸，其餘往兩側外張；方位錯開避免「對稱鹿角」
+        ang = az0 + li * (TAU / len(attach_fs)) + rnd.uniform(-0.28, 0.28)
+        outward = 0.36 + 0.16 * li + rnd.uniform(-0.08, 0.10)
+        if far:
+            outward *= 0.90
+        d0 = Vector((math.cos(ang) * outward, math.sin(ang) * outward,
+                     1.0 + rnd.uniform(-0.05, 0.12))).normalized()
+        llen = rnd.uniform(0.27, 0.36) + (0.03 if far else 0.0)
+        if li == 0:
+            llen *= 1.08
+        lr = max(0.0022, tr_at * rnd.uniform(0.62, 0.74))
+        grow(start, d0, llen, lr, depth=3, min_r=0.0012)
 
-    # ---- 領枝：上段分叉 3~4 條較粗的枝，讓樹冠不是尖錐形 ----
-    leaders = 3 if far else 4
-    for li in range(leaders):
-        lf = (0.60 + li * 0.085 if far else 0.58 + li * 0.080) + rnd.uniform(-0.035, 0.035)
-        i0 = min(N - 1, max(1, int(lf * N)))
-        start = pts[i0]
-        r0 = radii[i0] * (0.62 if far else 0.72) * rnd.uniform(0.85, 1.10)
-        a = rnd.uniform(0, TAU)
-        dx, dy = math.cos(a), math.sin(a)
-        dz = rnd.uniform(1.0, 1.45)
-        ll = rnd.uniform(0.20, 0.34)
-        LN = 3 if far else 4
-        lpts, lrads = [], []
-        px, py, pz = start.x, start.y, start.z
-        for i in range(LN + 1):
-            lpts.append(Vector((px, py, pz)))
-            lrads.append(max(0.004, r0 * (1.0 - 0.62 * i / LN)))
-            dl = math.hypot(dx, dy, dz) or 1.0
-            px += dx / dl * ll / LN
-            py += dy / dl * ll / LN
-            pz += dz / dl * ll / LN
-            dz -= 0.12
-            dx += rnd.uniform(-0.25, 0.25)
-            dy += rnd.uniform(-0.25, 0.25)
-        ring_tube(verts, faces, lpts, lrads, 5 if far else 6,
-                  cap_tip=True, cap_base=False)
-        hangs.append(lpts[max(1, LN // 2)])
-
-    # ---- 樹枝：集中在上段（下段留乾淨樹幹）、末端下垂＋細枝 ----
-    nb = 9 if not far else 5
-    for _ in range(nb):
-        bf = rnd.uniform(0.42, 0.95)
-        i0 = min(N - 1, int(bf * N))
-        start = pts[i0]
-        r0 = radii[i0] * 0.58                   # 枝根 = 該處樹幹半徑的 58%
-        a = rnd.uniform(0, TAU)
-        dx, dy = math.cos(a), math.sin(a)
-        dz = rnd.uniform(0.55, 0.95)
-        bl = rnd.uniform(0.17, 0.34) + (0.08 if far else 0)
-        BN = 4 if not far else 3
-        bpts, brads = [], []
-        px, py, pz = start.x, start.y, start.z
-        for i in range(BN + 1):
-            bpts.append(Vector((px, py, pz)))
-            brads.append(max(0.004, r0 * (1.0 - 0.78 * i / BN)))
-            dl = math.hypot(dx, dy, dz) or 1.0
-            px += dx / dl * bl / BN
-            py += dy / dl * bl / BN
-            pz += dz / dl * bl / BN
-            dz -= 0.26                          # 越末端越下垂
-            dx += rnd.uniform(-0.28, 0.28)
-            dy += rnd.uniform(-0.28, 0.28)
-        ring_tube(verts, faces, bpts, brads, 6 if not far else 4,
-                  cap_tip=True, cap_base=False)
-        hangs.append(bpts[max(1, BN // 2)])     # 枝中段 = 掛藤點
-
-        # 細枝：從枝條中段再分叉，補足樹冠的真實感
-        for _tw in range(2 if far else 3):
-            ti = rnd.randint(1, max(1, BN - 1))
-            ts = bpts[ti]
-            tr = brads[ti] * rnd.uniform(0.45, 0.65)
-            ta = a + rnd.uniform(-1.5, 1.5)
-            tdx, tdy = math.cos(ta), math.sin(ta)
-            tdz = rnd.uniform(0.25, 0.90)
-            tl = rnd.uniform(0.07, 0.16)
-            TN = 2 if far else 3
-            tpts, trads = [], []
-            tx, ty, tz = ts.x, ts.y, ts.z
-            for i in range(TN + 1):
-                tpts.append(Vector((tx, ty, tz)))
-                trads.append(max(0.003, tr * (1.0 - 0.68 * i / TN)))
-                dl = math.hypot(tdx, tdy, tdz) or 1.0
-                tx += tdx / dl * tl / TN
-                ty += tdy / dl * tl / TN
-                tz += tdz / dl * tl / TN
-                tdz -= 0.30
-                tdx += rnd.uniform(-0.35, 0.35)
-                tdy += rnd.uniform(-0.35, 0.35)
-            ring_tube(verts, faces, tpts, trads, 4 if not far else 3,
-                      cap_tip=True, cap_base=False)
-
-    # ---- 垂掛藤蔓（逆世界標誌）：從樹枝垂下、微彎扭、垂到地面附近 ----
+    # ---- 垂掛藤蔓：從枝條垂下、蜿蜒，不穿地 ----
     nv = rnd.randint(3, 6) if not far else 2
     for _ in range(nv):
         if not hangs:
             break
         start = hangs[rnd.randrange(len(hangs))]
-        vl = rnd.uniform(0.30, 0.75)            # 長度（占樹高比例）
-        vl = min(vl, max(0.12, start.z - 0.06))  # 不垂穿地裡
+        vl = rnd.uniform(0.30, 0.68)
+        vl = min(vl, max(0.10, start.z - 0.055))
+        if vl < 0.14 and not far:
+            vl = min(0.14, max(0.08, start.z - 0.04))
         VN = 6 if not far else 4
         vpts, vrads = [], []
-        vx = start.x + rnd.uniform(-0.05, 0.05)
-        vy = start.y + rnd.uniform(-0.05, 0.05)
+        vx = start.x + rnd.uniform(-0.022, 0.022)
+        vy = start.y + rnd.uniform(-0.022, 0.022)
         vz = start.z
-        r0 = rnd.uniform(0.010, 0.017)
+        r0 = rnd.uniform(0.008, 0.013)
+        curl_a = rnd.uniform(0, TAU)
         for i in range(VN + 1):
             vpts.append(Vector((vx, vy, vz)))
-            vrads.append(max(0.003, r0 * (1.0 - 0.72 * i / VN)))
-            vz -= vl / VN                       # 一路往下垂
-            vx += rnd.uniform(-0.045, 0.045)    # 微彎扭（不是直尺）
-            vy += rnd.uniform(-0.045, 0.045)
+            vrads.append(max(0.0024, r0 * (1.0 - 0.76 * i / VN)))
+            vz -= vl / VN
+            vx += math.cos(curl_a + i * 0.8) * 0.012
+            vy += math.sin(curl_a + i * 0.8) * 0.012
+            if vz < 0.035:
+                vz = 0.035
         ring_tube(verts, faces, vpts, vrads, 4 if not far else 3,
                   cap_tip=True, cap_base=False)
 
     key = "treesFar" if far else "trees"
     MESHES[key].append({"vertices": verts, "faces": faces})
     print("%s 變體 %d：%d 頂點" % (key, idx, len(verts)))
-
 
 # ============================================================================
 # 3. 地面藤蔓變體 ×3（世界尺度）：蜿蜒路徑 + 疙瘩半徑起伏
