@@ -24,6 +24,7 @@ Voronoi 腹膜蠕動、生物螢光發光，並**自主漫遊一整片環境**�
 11 頁 16:9 簡報（深淵解剖、兩種環境、六種器官、狩獵、自主同化、移動避障、聲音與表面、技術與線上觀察）：
 
 - [網頁版簡報](presentation/index.html) ・ [PDF](presentation/abyssal-leviathan-presentation.pdf) ・ [PPTX](presentation/abyssal-leviathan-presentation.pptx)
+- 講稿：[`presentation/lecture-script.md`](presentation/lecture-script.md)（約 5–6 分鐘，依 11 頁簡報編排，附 30 秒短版）
 - 檔案與操作說明：[`presentation/README.md`](presentation/README.md)
 
 ## 怎麼跑
@@ -176,7 +177,8 @@ index.html?env=up&auto=1&autodelay=0&mut=red:4,blue:4,green:4,yellow:3,purple:4,
   - `node --check leviathan.js`、`node --check sketch.js` 通過；`verify74_local.mjs` **22/22 passed**、0 console error（徽章「版本 v74 ✓」、七個 `?v=human74`、枯樹 4＋2 變體與有限頂點／面數、watchdog／SFX、一般模式自主觀察 6 秒、面板六器官／圖示／量尺／30 ticks／focus 單一 accent、orgVis 平滑不改 `muts`、完全體 30/30 只公告一次、響應式 262px 等）。
   - 角色多角度／多環境預覽（`/tmp/h74prev/after1..3_*`，0 console error）：`lv0` 深藍灰皮層無粉紫與砂紙閃點、暗青翼膜層次＋細放射脈、暗灰靛藍觸手、鐵青甲殼、骨棘鈣質縱紋／細孔／風化斑與炭黑根→骨白尖端；`up` 暖光下骨棘略轉暖、`sea` 灰骨色皆為光照預期。
   - `perf_assim71.mjs` human74：1600×900 dpr2（畫布 3200×1800）閒置／普通同化／完全體／反覆波 **60.00／59.99／59.98／59.92 FPS**、errors `[]`；1920×1080 dpr1 **59.81／59.81／59.99／59.99 FPS**、errors `[]`。
-  - 簡報同步：重拍 11 張 human74 截圖（`/tmp/deck74caps`、`/tmp/deck74wave`，errors `[]`）；完全體波以 `auto=1&autodelay=0&mut=red:5,blue:4,green:5,yellow:5,purple:5,cyan:5` 實跑，凍結於 `hue=-1 t=0.789 dur=3.8 total=30 state=完全體`、`pose=(-16.13,9.23,-4.83)`，選 `wave_a`（yaw 1.05、pitch 0.26、dist 10.6）無前景遮擋，HUD 版徽章 `v74 ✓`。重建 11 頁 renders、PDF（**19,595,594 B**、11 頁 960×540pt）與 PPTX（**18,825,446 B**、11 slides／11 notes／`notesMasterIdLst`，metadata `human74`）；版面檢查第 1、2、4–11 頁 0 issues，第 3 頁僅既有 6 筆 `pin 35>28` 警告（非本輪改動）。
+  - 簡報同步：重拍 11 張 human74 截圖（`/tmp/deck74caps`、`/tmp/deck74wave`，errors `[]`）；完全體波以 `auto=1&autodelay=0&mut=red:5,blue:4,green:5,yellow:5,purple:5,cyan:5` 實跑，凍結於 `hue=-1 t=0.789 dur=3.8 total=30 state=完全體`、`pose=(-16.13,9.23,-4.83)`，選 `wave_a`（yaw 1.05、pitch 0.26、dist 10.6）無前景遮擋，HUD 版徽章 `v74 ✓`。重建 11 頁 renders、PDF（**19,595,594 B**、11 頁 960×540pt）與 PPTX（**18,825,446 B**、11 slides／11 notes／`notesMasterIdLst`，metadata `human74`）；版面檢查第 1、2、4–11 頁 0 issues，第 3 頁僅既有 6 筆 `pin 35>28` 警告（非本輪改動）；DOM fit 檢查無文字裁切／重疊（第 5 頁 6 張 trait 卡僅既有裝飾層水平溢出）。
+  - **線上（commit `7c073bc`）**：GitHub Pages 已服務 human74（七個外部資源全部 `?v=human74`，含 `data/env.js?v=human74`；徽章 `v74 ✓`）。`online74.mjs` **22/22 ALL PASS**：版本／快取、`uSurf` 部件分流（`spines=3`、`tentacles/backTents/hairTents=2`、`shards/torso/belly/head=1`、全部本地生物部件有 surf、地行獸與環境無 surf）、`ENV_MESHES.stats` 9,480 頂點／17,042 面與枯樹 4＋2 變體、watchdog／SFX 預熱、一般模式自主觀察 6 秒、面板 304px／六器官、focus 翼膜唯一 accent、完全體 2 餐 **15.7 秒** 到 30/30 只公告一次、3.8 秒完全體同化波、線上簡報 11 頁／12 圖全載入且含 `HUMAN74`／深淵生物色盤／`uSurf`／`HUMAN71 行為基線` 文案、`index.html`／簡報 HTML／PDF（19,595,594 B）／PPTX（18,825,446 B）／`assimilation.jpg`／`ui_panel.jpg`／`hero_default.jpg`／`ui_default.jpg`／`up_world.jpg`／`data/env.js` SHA-256 與本地一致、0 console error／非預期 404。另 live 預設 autoplay `gesture_probe.mjs`：徽章 `v74 ✓`、載入後 ctx suspended 且預熱完成、6 秒自主狩獵 `roar=1` 被 gate 跳過、受信任點擊後 running／`unlocked=true`、點擊周邊無 >20ms gap、解鎖後 `SFX.roar()` 0.9ms 且 roar 計數 1→2 正常；長幀僅載入 startup 217.5ms（日誌僅 favicon 404）。
 
 ### human73 最大枯樹低分岔 S 彎重做（2026-12-24）
 
