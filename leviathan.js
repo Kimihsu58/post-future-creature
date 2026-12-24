@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human73";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human74";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human71 深淵同化：吃「對應性狀」的地形獸 → 把獵物併入身體、長出器官（不再收集六色）
@@ -68,6 +68,7 @@ uniform float uFFlip;          // framebuffer 內渲染時投影會上下翻轉�
 uniform float uAlien;          // 人形化程度 0~1（每吞一隻地行獸累積）→ 蒼白人膚 + 黑紅血管皺褶（威可那）
 uniform float uChitin;         // 🟢甲殼硬化 0~1（human55 特徵）→ 幾丁質板節帶爬上皮膚（只有身體繪製群組給非 0）
 uniform float uWing;           // 🔵蝠翼展開 0~1（human56）→ 翼區（物件 |x| 大）染熾藍＋自發光（不再只是默默變寬）
+uniform float uSurf;           // human74 生物表面材質：0=環境/地行獸 1=皮膚・翼膜 2=神經觸手 3=鈣化骨棘
 uniform float uFury;           // 🟡疾走狂暴 0~1（human56）→ 全身熾黃邊光（放電感，一眼可辨）
 uniform float uMottle;         // 環境地表大尺度色斑 0/1（只給海床/紅土開 → 斑駁更寫實）
 uniform float uGlass;          // ★human60 環境玻璃釉層 0/1（只給環境群組；生物/地行獸不吃）
@@ -129,7 +130,12 @@ float matH(vec3 p) {
   if (uMat > 5.5 && uMat < 6.5) {                                      // 甲殼：板節帶起伏 + 幾丁質顆粒
     return fbm3(p * 6.0) * 0.55 + (0.5 + 0.5 * sin(p.y * 9.0)) * 0.45;
   }
-  if (uMat > 4.5) return fbm3(p * 7.5) * 0.55 + vn(p * 19.0) * 0.45;   // 皮膚：細皺 + 毛孔顆粒
+  if (uMat > 4.5) {                                                    // 皮膚：細皺 + 毛孔顆粒（human74：降低頻率避免砂紙閃點）
+    if (uSurf > 2.5) return fbm3(vec3(p.x * 4.5, p.y * 4.5, p.z * 12.0)) * 0.70 + vn(vec3(p.x * 14.0, p.y * 14.0, p.z * 5.0)) * 0.30;   // 骨棘：鈣質直紋
+    if (uSurf > 1.5) return fbm3(vec3(p.x * 5.5, p.y * 1.6, p.z * 5.5)) * 0.72 + vn(vec3(p.x * 10.0, p.y * 2.5, p.z * 10.0)) * 0.28;    // 觸手：縱向筋束
+    if (uSurf > 0.5 && uWing > 0.1 && abs(p.x) > 0.75) return fbm3(vec3(p.x * 2.0, p.y * 1.0, p.z * 2.0)) * 0.75;   // 翼膜：低頻薄膜起伏
+    return fbm3(p * 4.2) * 0.72 + vn(p * 10.0) * 0.28;                 // 軀幹皮膚：較軟的細皺
+  }
   if (uMat > 3.5) return fbm3(p * 3.6);                                // 藤蔓：皺皮斑塊
   if (uMat > 2.5) return fbm3(p * 3.0) * 0.54 + vn(p * 12.0) * 0.24
                       + ridge3(vec3(p.x * 2.4, p.y * 0.55, p.z * 2.4) + 31.0) * 0.22;   // 泥土：團粒 + 細砂 + 風蝕砂紋
@@ -172,7 +178,11 @@ void main() {
     else if (uMat > 1.5 && uMat < 2.5) bAmp = 0.40;   // 樹皮：溝紋立體
     else if (uMat > 2.5 && uMat < 3.5) bAmp = 0.32;   // 泥土：團粒起伏（0.26→0.32）
     else if (uMat > 3.5 && uMat < 4.5) bAmp = 0.30;   // 藤蔓：皺皮（0.24→0.30）
-    else if (uMat > 4.5 && uMat < 5.5) bAmp = 0.26;   // 皮膚：毛孔細皺
+    else if (uMat > 4.5 && uMat < 5.5) {               // human74：依表面收斂凹凸 —— 骨棘最乾、觸手筋束、皮膚柔皺
+      if (uSurf > 2.5) bAmp = 0.10;
+      else if (uSurf > 1.5) bAmp = 0.08;
+      else bAmp = 0.11;
+    }
     else if (uMat > 5.5 && uMat < 6.5) bAmp = 0.42;   // 甲殼：板節立體
     else if (uMat > 6.5 && uMat < 7.5) bAmp = 0.20;   // 草：葉片縱向纖維
     else if (uMat > 7.5 && uMat < 8.5) bAmp = 0.16;   // 落葉：葉脈
@@ -294,14 +304,35 @@ void main() {
       base *= 0.90 + 0.20 * pores * close;
       base *= 0.92 + 0.16 * fiber * close;               // ★纖維細紋（藤蔓像肌束/繩不是軟陶）
     } else if (uMat < 5.5) {
-      // ===== 生物皮膚：毛孔顆粒 + 細皺層 + 血色不均（近看像真皮膚而不是塑膠）=====
-      float pore = vn(tp * 24.0 + 7.0);                 // 毛孔（高頻，近看才開）
-      float micro = fbm3(tp * 9.0 + 61.0);              // 細皺（第二層皺褶）
-      float tone = fbm3(tp * 1.7 + 88.0);               // 膚色斑塊（血色深淺不均）
-      base *= 0.84 + 0.28 * micro;
-      base *= 0.95 + 0.10 * pore * closeH;              // 毛孔高頻 → 快速淡出（遠看不再像噪點）
-      base = mix(base, base * vec3(1.10, 0.90, 0.88), smoothstep(0.55, 0.82, tone) * 0.68);  // 斑處偏血紅
-      base = mix(base, base * vec3(0.86, 0.92, 0.97), smoothstep(0.55, 0.82, 1.0 - tone) * 0.40); // 淺斑處偏青冷
+      // ===== 生物表面（human74）：依 uSurf 分材質 —— 皮膚/翼膜、神經觸手、鈣化骨棘各自一套 =====
+      if (uSurf > 2.5) {
+        // 鈣化骨棘：先做炭黑根→風化骨白尖端，再疊鈣質縱紋+細孔+土漬（不然尖端會被混色洗成素面）
+        float cal = vn(vec3(tp.x * 4.2, tp.y * 4.2, tp.z * 11.0) + 17.0);
+        float poreB = vn(tp * 22.0 + 9.0);
+        float tipB = smoothstep(0.55, 1.95, tp.z);
+        base = mix(base, vec3(0.36, 0.42, 0.41), tipB * 0.72);   // 冷調風化骨白（暖光下才轉象牙）
+        base *= 0.84 + 0.24 * cal * close;                       // 縱向鈣質紋
+        base *= 0.94 + 0.10 * poreB * closeH;                    // 細孔
+        float stainB = fbm3(vec3(tp.x * 1.9, tp.y * 1.9, tp.z * 1.2) + 41.0);
+        base = mix(base, base * vec3(0.68, 0.64, 0.58),
+                   smoothstep(0.56, 0.86, stainB) * (0.16 + 0.38 * tipB));   // 根部土漬／尖端風化斑
+      } else if (uSurf > 1.5) {
+        // 神經觸手：縱向筋束 + 低對比皮質（暗灰靛藍濕膜，不再出現紫粉彩色花斑）
+        float fiber = fbm3(vec3(tp.x * 3.6, tp.y * 1.15, tp.z * 3.6) + 11.0);
+        float ridge = 0.5 + 0.5 * sin(tp.y * 5.0 + fbm3(tp * 1.7 + 23.0) * 2.1);
+        base *= 0.92 + 0.12 * fiber;
+        base *= 0.985 + 0.03 * ridge * close;
+        base *= 0.985 + 0.03 * vn(tp * 20.0 + 7.0) * closeH;
+      } else {
+        // 軀幹 / 腹膜：濕潤有機皮層 —— 細皺低對比、同色系明暗（不再紫/青/粉花斑）
+        float pore = vn(tp * 25.0 + 7.0);
+        float micro = fbm3(tp * 9.5 + 61.0);
+        float tone = fbm3(tp * 1.55 + 88.0);
+        base *= 0.93 + 0.14 * micro;
+        base *= 0.975 + 0.05 * pore * closeH;
+        base = mix(base, base * vec3(1.045, 0.985, 0.95), smoothstep(0.56, 0.84, tone) * 0.26);
+        base = mix(base, base * vec3(0.955, 0.99, 1.025), smoothstep(0.56, 0.84, 1.0 - tone) * 0.20);
+      }
     } else if (uMat < 6.5) {
       // ===== 甲殼（地行獸）：橫向板節帶 + 幾丁質顆粒 + 縱向刮痕 =====
       float plate = 0.5 + 0.5 * sin(tp.y * 9.0);        // 板節（物件空間 Y＝身體長軸 → 一節一節）
@@ -369,48 +400,62 @@ void main() {
     warm = mix(warm, vec3(0.55, 0.10, 0.12), uAlien * 0.70);   // 透光轉暗紅血色
     veinGlow = vein * uAlien * (0.35 + 0.45 * uBio);           // 血管微微暗紅發光
   }
-  // 🟢甲殼（uChitin，human71 深淵同化）：暗橄欖幾丁質板節 —— 板面壓暗、接縫只透一線冷綠微光
-  //   舊版把整隻染成高飽和毒綠，像貼紙；現在像真的硬殼裝甲：低明度、板節有厚度、亮只亮在邊。
-  //    ★只作用在中央軀幹（|x| 小）；翼膜區淡出 → 不再把翅膀染成一圈圈綠條紋。
+  // ★human74：生物底色定調 —— 收斂成冷青/深赭低飽和邊光，移除洋紅透光造成的粉紫蠟感
+  if (uSurf > 0.5) {
+    rim = vec3(0.16, 0.64, 0.72);              // 冷青輪廓（不霓虹、不偏藍紫）
+    warm = vec3(0.70, 0.20, 0.16);             // 深赭紅次表面（僅背光薄邊微透，不再粉洋紅）
+  }
+  // 🟢甲殼（uChitin，human74 深淵裝甲）：鐵青幾丁質板節 —— 板面暗、板縫窄，只滲一線冷綠微光
+  //   舊版綠紫高反差條紋像彩繪／貼紙；新版把板節收成同色系裝甲，只作用在中央軀幹。
   float chitZone = 1.0 - smoothstep(0.42, 0.85, abs(tp.x));
   float chK = uChitin * chitZone;
   if (chK > 0.001) {
-    float mB = sin(tp.y * 8.0 + sin(tp.x * 1.6 + tp.z * 1.1) * 0.65);   // 略不規則的橫向板節
+    float mB = sin(tp.y * 6.2 + sin(tp.x * 1.4 + tp.z * 0.9) * 0.55);   // 較寬、不規則的橫向板節
     float mBand = 0.5 + 0.5 * mB;
-    float mSeam = smoothstep(0.86, 1.0, abs(mB));      // 極窄接縫 → 只留一線光
-    vec3 mChit = base * (0.66 + 0.42 * mBand);          // 暗帶 / 受光板面
-    mChit *= 1.0 - 0.58 * mSeam;                        // 接縫沉暗（立體板縫）
-    mChit = mix(mChit, mChit * vec3(0.76, 0.90, 0.82), chK);  // 只把色相推向暗橄欖，不染亮
-    mChit *= 1.0 + 0.12 * pow(mBand, 5.0);              // 板面微弱濕光
-    base = mix(base, mChit, chK * 0.90);
-    rim = mix(rim, vec3(0.32, 0.48, 0.43), chK * 0.40);
+    float mSeam = smoothstep(0.90, 1.0, abs(mB));       // 窄接縫（暗線，不是亮綠帶）
+    vec3 mChit = base * (0.80 + 0.28 * mBand);          // 板面明暗（對比收斂）
+    mChit *= 1.0 - 0.46 * mSeam;                        // 接縫沉暗（立體板縫）
+    mChit = mix(mChit, mChit * vec3(0.85, 0.96, 0.94), chK);   // 只推往鐵青，不染亮綠
+    mChit *= 1.0 + 0.08 * pow(mBand, 5.0);              // 板面微弱濕光
+    base = mix(base, mChit, chK * 0.88);
+    rim = mix(rim, vec3(0.26, 0.42, 0.40), chK * 0.32);
     chitGlow = pow(mSeam, 3.0) * chK;                   // 接縫微光量（col 端只加一點冷綠）
   }
-  // 🔵翼膜（uWing，human71 深淵同化）：深靛色半透明濕膜 + 細翼脈 —— 不再整面熾藍洗白
-  //   只有翼脈、翼尖與掠射邊緣吃光；翼面主體保持近黑藍，遠看輪廓更冷、更沉。
+  // 🔵翼膜（uWing，human74 深海薄膜）：墨青黑翼根 → 深海青灰翼梢，薄膜有厚薄與次級斜脈
+  //   舊版翼面被整體壓成近純黑、只剩粗亮條紋；新版保留暗青層次，翼脈改細＋柔暈。
   if (uWing > 0.001) {
-    float wk = smoothstep(0.45, 0.95, abs(tp.x)) * uWing;           // human71：翼根就切換成翼膜（避免內半翼混到皮膚雜色斑）
-    float wGrad = smoothstep(0.80, 2.30, abs(tp.x));                // 翼根深、翼尖稍亮
+    float wk = smoothstep(0.45, 0.95, abs(tp.x)) * uWing;           // 翼根就切換成翼膜（避免混到皮膚雜色）
+    float wGrad = smoothstep(0.78, 2.35, abs(tp.x));                // 翼根深、翼尖稍亮
     float wAng = atan(tp.y - 0.25, max(abs(tp.x) - 0.45, 0.001));   // 由翼根向外輻射的翼脈座標
-    float wVeinPhase = sin(wAng * 15.0 + wGrad * 0.9 + sin(tp.y * 2.0) * 0.25);
-    float wVein = smoothstep(0.90, 0.995, abs(wVeinPhase)) * smoothstep(0.10, 0.40, abs(tp.x) - 0.45);
-    vec3 wingDeep = vec3(0.012, 0.022, 0.045);
-    vec3 wingEdge = vec3(0.030, 0.068, 0.118);
+    float wPhase = sin(wAng * 14.0 + wGrad * 1.1 + sin(tp.y * 1.7 + tp.z * 0.6) * 0.30);
+    float wRad = smoothstep(0.12, 0.55, abs(tp.x) - 0.45);
+    float wFine = smoothstep(0.986, 0.9992, abs(wPhase)) * wRad;     // 細翼脈（約舊版 1/3 寬）
+    float wHalo = smoothstep(0.86, 0.995, abs(wPhase)) * wRad;      // 翼脈柔暈
+    float wSec = smoothstep(0.993, 0.9998, abs(sin(wAng * 31.0 + wGrad * 3.4 + sin(tp.y * 2.3) * 0.5)));
+    wSec *= smoothstep(0.95, 1.75, abs(tp.x));                      // 外半翼的次級斜脈
+    float mGrain = fbm3(vec3(tp.x * 2.6, tp.y * 1.15, tp.z * 2.6) + 41.0);
+    float mFold = 0.5 + 0.5 * sin(wAng * 4.0 + wGrad * 2.2 + mGrain * 1.4);
+    vec3 wingDeep = vec3(0.034, 0.056, 0.070);   // 翼根墨青黑
+    vec3 wingEdge = vec3(0.084, 0.140, 0.162);   // 翼梢深海青灰
     vec3 wingC = mix(wingDeep, wingEdge, wGrad * 0.85);
-    wingC += vec3(0.12, 0.23, 0.26) * wVein * (0.30 + 0.35 * wGrad);
-    base = mix(base, wingC, wk * 0.985);                           // 幾乎完全蓋掉底層皮膚雜色 → 乾淨暗翼膜
-    rim = mix(rim, vec3(0.22, 0.38, 0.48), wk * 0.42);
-    wingGlow = wk * wVein * (0.20 + 0.48 * wGrad);                  // 只有翼脈透光
+    wingC *= 0.85 + 0.24 * mGrain;               // 膜面厚薄（低對比）
+    wingC *= 0.95 + 0.08 * mFold;                // 放射狀薄膜褶
+    wingC += vec3(0.085, 0.195, 0.215) * wHalo * (0.12 + 0.16 * wGrad);
+    wingC += vec3(0.14, 0.32, 0.33) * wFine * (0.32 + 0.26 * wGrad);
+    wingC += vec3(0.075, 0.165, 0.19) * wSec * 0.34;
+    base = mix(base, wingC, wk * 0.985);                             // 乾淨暗翼膜覆蓋底層皮膚
+    rim = mix(rim, vec3(0.22, 0.40, 0.44), wk * 0.40);
+    wingGlow = wk * (wFine * (0.16 + 0.34 * wGrad) + wSec * 0.20 + wHalo * 0.05);
     wingCut = smoothstep(0.15, 0.60, abs(tp.x)) * uWing;
   }
 
-  // ★human65：翼膜上的暗色血管 / 晶脈（只給生物與地行獸；六色底色不動）
-  if (uGlass < 0.5 && uMottle < 0.5) {
+  // ★human74：未解鎖翼膜（lv0）的翼面保留極淡放射皮紋 —— 只做同色系明暗，不再加藍色霓虹
+  if (uGlass < 0.5 && uMottle < 0.5 && uWing < 0.5) {
     float wingMask = smoothstep(0.55, 1.25, abs(tp.x));
     float veinN = abs(sin(tp.x * 4.6 + sin(tp.y * 2.8) * 1.8 + tp.z * 1.3));
-    float veinLine = smoothstep(0.88, 0.995, veinN) * wingMask;
-    base *= 1.0 - 0.22 * veinLine;
-    base += vec3(0.07, 0.16, 0.26) * veinLine * 0.20;
+    float veinLine = smoothstep(0.90, 0.995, veinN) * wingMask;
+    base *= 1.0 - 0.12 * veinLine;
+    base += vec3(0.020, 0.038, 0.044) * veinLine * 0.14;
   }
 
   vec3 col;
@@ -420,17 +465,26 @@ void main() {
         + rim * fres * (0.9 + 1.4 * uBio) * uRim
         + warm * sss * 0.10 * uBio;
   } else {
+    // ★human74：依部件表面調降反光/透光比例 —— 皮膚柔濕、觸手緞面、骨棘啞光，避免全隻同蠟質
+    float surfSpec = 1.0, surfGlass = 1.0, sssK = 1.0;
+    if (uSurf > 0.5) {
+      if (uSurf < 1.5) { surfSpec = 0.62; surfGlass = 0.42; sssK = 0.68; }
+      else if (uSurf < 2.5) { surfSpec = 0.46; surfGlass = 0.30; sssK = 0.38; }
+      else { surfSpec = 0.16; surfGlass = 0.10; sssK = 0.20; }
+    }
     // 有機皮層：環境光 + 頂光（顏色依環境：深海=白、逆世界=風暴暗紅）
     //（螢光邊係數調柔：薄翼面在斜角會出現大片掠射區，太強會整片洗白）
     // ★human57 畫質升級：wrap 半蘭伯特（柔和終結線→皮膚肉感）＋冷色背向補光（暗面不死黑、色彩分離）
     float wrap = 0.5 + 0.5 * dot(N, Ltop);              // 環繞漫射 0..1
     float diffSoft = pow(wrap, 1.7);                    // 軟終結線（沒有 CG 硬邊）
-    float wingDamp = 1.0 - 0.90 * wingCut;              // human71：翼膜面抑制方向高光（避免受光面碎亮斑）
+    float wingDamp = 1.0 - 0.92 * wingCut;              // human74：翼膜面保留薄膜層次，只壓方向高光
+
     vec3 Lback = normalize(vec3(-0.55, -0.62, 0.32));   // 與頂光反向的冷補光
     float fillBack = max(dot(N, Lback), 0.0);
+    vec3 coolFill = uSurf > 0.5 ? vec3(0.030, 0.058, 0.070) : vec3(0.035, 0.060, 0.110);
     col = base * (uAmb + uTopColor * (0.58 * diff + 0.20 * diffSoft) + vec3(0.40) * fill)
-        + vec3(0.035, 0.060, 0.110) * fillBack * 0.45   // ★冷青紫暗面（立體層次）
-        + warm * sss * 0.16
+        + coolFill * fillBack * 0.45                        // 冷青暗面（立體層次，避免紫灰）
+        + warm * sss * 0.16 * sssK
         + rim * fres * (0.20 + 0.42 * uBio) * uRim;
 
     // ---- ★human59 寫實光照：低角度暖陽（方位對應地平線餘暉）----
@@ -453,29 +507,29 @@ void main() {
     float sp = pow(max(dot(N, H1), 0.0), uShine) * 0.80
              + pow(max(dot(N, H2), 0.0), uShine * 0.55) * 0.42;
     float sheen = pow(max(dot(N, H1), 0.0), max(2.0, uShine * 0.16)) * 0.05;  // 寬柔澤（第二瓣，收斂防洗白）
-    col += uTopColor * (sp + sheen) * uSpec * wingDamp;
+    col += uTopColor * (sp + sheen) * uSpec * surfSpec * wingDamp;
     // ---- ★human58 玻璃質感：菲涅爾環境反射 + 清漆鏡面點（使用者要「玻璃狀」）----
     //   ① 掠射角映出天空/霧色（像玻璃邊緣反光），② 超緊白色鏡面點（晶晶亮點）
     vec3 skyRefl = uFogColor * 0.75 + uTopColor * 0.25;
-    col += skyRefl * pow(fres, 1.6) * 0.36 * wingDamp;
-    col += vec3(0.85, 0.95, 1.00) * pow(max(dot(N, H1), 0.0), uShine * 3.5) * 0.52 * uSpec * wingDamp;
+    col += skyRefl * pow(fres, 1.6) * 0.36 * surfGlass * wingDamp;
+    col += vec3(0.85, 0.95, 1.00) * pow(max(dot(N, H1), 0.0), uShine * 3.5) * 0.52 * uSpec * surfSpec * surfGlass * wingDamp;
 
     // ★human65 玻璃升級：日蝕的冷側光在背光邊緣形成一道薄冰藍；
     //   另加非常低幅度的薄膜虹彩（只加在斜面上，不改變六色特徵的辨識）。
     vec3 Lmoon = normalize(vec3(-0.55, -0.78, 0.30));
     float moonEdge = pow(1.0 - abs(dot(N, V)), 2.0)
                    * (0.34 + 0.66 * max(dot(N, Lmoon), 0.0));
-    col += vec3(0.24, 0.52, 0.92) * moonEdge * 0.32 * uRim * wingDamp;
+    col += vec3(0.24, 0.52, 0.92) * moonEdge * 0.32 * uRim * surfGlass * wingDamp;
     // 低角度暖陽的定向邊光：只出現在朝光的一側，不再沿整圈輪廓發霓虹光
     float sunEdge = pow(1.0 - abs(dot(N, V)), 2.0)
                   * max(dot(N, Lsun), 0.0);
-    col += vec3(1.00, 0.48, 0.22) * sunEdge * 0.30 * uRim * sunW * wingDamp;
+    col += vec3(1.00, 0.48, 0.22) * sunEdge * 0.30 * uRim * sunW * surfGlass * wingDamp;
     float irid = 0.5 + 0.5 * sin(dot(N, V) * 5.2 + tp.z * 1.7 + uT * 0.12);
     col += mix(vec3(0.16, 0.40, 0.62), vec3(0.50, 0.34, 0.52), irid)
-         * fres * 0.085 * uRim * wingDamp;
+         * fres * 0.085 * uRim * surfGlass * wingDamp;
     // 低角度暖陽的濕玻璃長條反射（和冷邊光形成冷暖分離）
     vec3 Hm = normalize(Lsun + V);
-    col += vec3(1.00, 0.68, 0.38) * pow(max(dot(N, Hm), 0.0), 86.0) * 0.30 * uSpec * sunW * wingDamp;
+    col += vec3(1.00, 0.68, 0.38) * pow(max(dot(N, Hm), 0.0), 86.0) * 0.30 * uSpec * sunW * surfSpec * wingDamp;
 
     // ---- ★human60 環境玻璃釉層（uGlass=1，只給環境群組）----
     //   使用者要「整體環境也加上玻璃感」：整片地貌像上了一層透明玻璃/濕釉。
@@ -530,9 +584,9 @@ void main() {
   // ---- 人形化血管：黑紅細紋微微發光（疊在着色結果上）----
   col += vec3(0.55, 0.07, 0.10) * veinGlow * 0.50;
 
-  // ---- human71：器官微光全部收斂（深淵同化）——亮只亮在接縫/翼脈/邊緣，不再整面洗白 ----
-  col *= 1.0 - 0.86 * wingCut;                  // 翼膜整體壓暗（抑制受光面的斑駁高光；保留翼脈/邊緣微光）
-  col += vec3(0.15, 0.40, 0.31) * chitGlow * 0.34;
+  // ---- human74：器官微光收斂（深淵同化）—— 只亮接縫/翼脈/邊緣，翼膜保留暗青層次不再壓成死黑 ----
+  col *= 1.0 - 0.45 * wingCut;                  // 翼膜整體壓暗（抑制受光面的斑駁高光；保留暗青薄膜層次）
+  col += vec3(0.11, 0.29, 0.23) * chitGlow * 0.26;
   col += vec3(0.11, 0.27, 0.34) * wingGlow * 0.30;
   col += vec3(0.60, 0.40, 0.16) * uFury * (0.012 + 0.085 * fres);
 
@@ -636,8 +690,8 @@ function shaderOff(p) {
 
 // 部位配色（RGB 0~255）
 const PART_COLORS = {
-  torso:     [56, 82, 138],    // 深海靛藍
-  belly:     [78, 68, 112],    // 淡紫灰膜
+  torso:     [34, 64, 96],     // human74：深淵墨青（冷藍青皮層；暖光下仍沉穩不偏粉紫）
+  belly:     [48, 74, 100],    // 灰青腹膜（同色系較淺）
   //（horn_base/mid/tip 角冠與 antenna 羽鬚 —— 已依需求刪除，不再建構）
   eyes:      [80, 240, 255],   // 電光青
 };
@@ -662,6 +716,7 @@ class Leviathan {
         wpos: new Float32Array(base.length),
         wnorm: new Float32Array(base.length),
         color: PART_COLORS[p.id] || [160, 160, 160],
+        surf: 1,             // human74：軀幹/頭/四肢＝皮膚翼膜材質
       };
       this.computeNormals(part);
       this.parts.push(part);
@@ -1092,10 +1147,10 @@ class Leviathan {
       const hK = Math.max(0, 1 - hT * 1.5);
       const lenK = (1 - 0.40 * t2) * hK;
       const { pos } = this.tentacles;
-      // human71：主觸手隨「觸手」器官等級往深紫偏移（微光留給末梢，不再整條粉紫）
+      // human74：暗灰靛藍神經觸手（低反差、紫調只留在末梢微光）
       const tpL = Math.min(1, (this.orgVis[4] || 0) / 5);
       const tc = this.tentacles.color;
-      tc[0] = 42 + 14 * tpL; tc[1] = 56 + 16 * tpL; tc[2] = 94 + 28 * tpL;   // 深靛藍紫（暖光下也不偏粉）
+      tc[0] = 34 + 6 * tpL; tc[1] = 38 + 6 * tpL; tc[2] = 54 + 12 * tpL;
       const F = this.poseFrame(t);          // 局部→世界（海床夾制用；與渲染同一個 t）
       const tp = this.torso.pos, tb = this.torso.base;   // 軀幹「變形後 / 建模期」頂點
       for (const d of this.tentacleDefs) {
@@ -1178,7 +1233,7 @@ class Leviathan {
       const g = gL > 0 ? Math.min(1.25, 0.22 + 0.26 * gL) : 0;  // human71：骨棘生長收斂（lv1=0.48、lv5=1.25）／未解鎖恆 0
       const gl = Math.min(1, g);
       const sc = this.spines.color;                  // ★動態上色：lv 越高越亮紅（自發光感）
-      sc[0] = 38 + 20 * gl; sc[1] = 42 + 22 * gl; sc[2] = 48 + 24 * gl;   // human71：冷炭骨質（吃暖光後才帶褐，不再整根橘紅）
+      sc[0] = 28 + 4 * gl; sc[1] = 30 + 4 * gl; sc[2] = 34 + 4 * gl;   // human74：炭黑骨棘根（尖端由 shader 漸層骨白）
       const { pos } = this.spines;
       const tp = this.torso.pos;                        // 變形後的軀幹頂點
       const tn = this.torso.normals;
@@ -1593,9 +1648,9 @@ class Leviathan {
       // human55：顯形改吃「紫·背觸手」特徵（lv1 半量、lv2 滿顯）；人形蛻皮 _sw 仍保留（雙閘取大）
       const pkL = this.orgVis[4] || 0;             // human71：視覺平滑等級（顯形條數仍由 this.muts 決定）
       const pk = pkL > 0 ? Math.min(1, 0.30 + 0.16 * pkL) : 0;   // human71：觸手生長收斂（lv1=0.46、lv5=1.0）；未解鎖恆 0
-      // human71：深紫褐神經束（微光只在末梢）——不再是粉紫霓虹
+      // human74：暗灰靛藍神經束（低反差、微光只在末梢）
       const tc = this.backTents.color;
-      tc[0] = 42 + 14 * pk; tc[1] = 54 + 14 * pk; tc[2] = 98 + 28 * pk;   // 深靛藍紫
+      tc[0] = 34 + 6 * pk; tc[1] = 38 + 6 * pk; tc[2] = 54 + 12 * pk;
       const swK = Math.max(Math.max(0, Math.min(1, this._sw || 0)), pk);   // 進度→觸手顯形/隱形
       const F5 = this.poseFrame(t), R5 = F5.R, T5 = F5.T;   // 世界↔本體局部轉換
       const cl = (v) => Math.max(0, Math.min(1, v));
@@ -2053,6 +2108,7 @@ class Leviathan {
   // 身體部件版的收尾（跟 finalizePart 差在 wpos/wnorm 必須是獨立陣列 —
   // 每幀 worldize 會邊讀 pos 還寫 wpos，同個陣列會互踩）
   finalizeBodyPart(part) {
+    if (part.surf == null) part.surf = 1;   // human74：身體部件預設皮膚材質（環境/地行獸不經此處 → 維持 0）
     part.base = new Float32Array(part.base);
     part.pos = new Float32Array(part.base);
     part.faces = new Uint32Array(part.faces);
@@ -2338,7 +2394,7 @@ class Leviathan {
   buildTentacles() {
     const part = { id: "tentacles", world: false, base: [], faces: [],
                    pos: null, normals: null, wpos: null, wnorm: null,
-                   noChit: true, mat: 5, color: [44, 58, 100] };   // human71：深靛藍紫（不再粉紫；★不吃甲殼/翼染）
+                   noChit: true, mat: 5, color: [38, 42, 58], surf: 2 };   // human74：暗灰靛藍神經觸手（不吃甲殼/翼染）
     this.tentacleDefs = [];
     let seed = 2026;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -2399,7 +2455,7 @@ class Leviathan {
   buildBackTents() {
     const part = { id: "backTents", world: false, base: [], faces: [],
                    pos: null, normals: null, wpos: null, wnorm: null,
-                   noChit: true, mat: 5, color: [178, 132, 148] };     // 淡紫膚色（★不吃甲殼/翼染 → 保持紫）
+                   noChit: true, mat: 5, color: [38, 42, 58], surf: 2 };     // human74：暗灰靛藍（不吃甲殼/翼染）
     this.backTentDefs = [];
     let seed = 517;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -2446,7 +2502,7 @@ class Leviathan {
   buildHairTents() {
     const part = { id: "hairTents", world: false, base: [], faces: [],
                    pos: null, normals: null, wpos: null, wnorm: null,
-                   noChit: true, color: [150, 106, 126] };    // 暗紫灰（★不吃甲殼/翼染）
+                   noChit: true, color: [38, 42, 58], surf: 2 };    // human74：暗灰靛藍（不吃甲殼/翼染）
     this.hairDefs = [];
     let seed = 5321;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -2497,7 +2553,7 @@ class Leviathan {
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const part = { id: "shards", world: false, base: [], faces: [],
                    pos: null, normals: null, wpos: null, wnorm: null,
-                   color: [96, 118, 176] };
+                   color: [54, 76, 96], surf: 1 };
     this.shardDefs = [];
     for (let k = 0; k < 7; k++) {
       const size = 0.14 + rnd() * 0.24;
@@ -2556,7 +2612,7 @@ class Leviathan {
   buildAlienSpines() {
     const part = { id: "spines", world: false, base: [], faces: [],
                    pos: null, normals: null, wpos: null, wnorm: null,
-                   noChit: true, color: [150, 44, 52] };   // 暗紅骨節（★不吃甲殼/翼染 → 保持暴紅）
+                   noChit: true, color: [30, 32, 36], surf: 3 };   // human74：炭黑骨棘根（尖端由 shader 漸層骨白）
     const SIDES = 5, RINGS = 4;
     this.spineDefs = [];
     let seed = 808;
@@ -4443,6 +4499,7 @@ class Leviathan {
       if (this.shader) {
         this.shader.setUniform("uMat",
           part.mat != null ? part.mat : (part.world ? 0 : 5));
+        this.shader.setUniform("uSurf", part.surf || 0);   // human74：0=環境/地行獸 1=皮膚翼膜 2=觸手 3=骨棘
         this.shader.setUniform("uGlassK", part.glassK != null ? part.glassK : 1.0);  // ★human62
         // ★human56 per-part 特徵 uniform：noChit 部件（背棘/觸手/髮）不吃甲殼/翼染，
         //   避免紫觸手被染成苔綠（群組級 uniform 會跨部件殘留 → 改每部件都設）
@@ -5604,6 +5661,7 @@ class Leviathan {
       this.shader.setUniform("uAlien", 0.0);        // 環境不異形化
       this.shader.setUniform("uChitin", 0.0);       // 環境不吃甲殼硬化（uniform 會跨群組殘留 → 每群組都歸零）
       this.shader.setUniform("uWing", 0.0); this.shader.setUniform("uFury", 0.0);
+      this.shader.setUniform("uSurf", 0.0);   // 環境＝一般表面材質（不吃生物 uSurf 分流）
       this.shader.setUniform("uAssim", 0.0); this.shader.setUniform("uAssimT", 0.0); this.shader.setUniform("uAssimColor", [0, 0, 0]); this.shader.setUniform("uAssimFull", 0.0);
       this._gChit = 0; this._gWing = 0; this._gFury = 0;   // ★per-part 特徵 uniform：環境群組全關
       // ---- 景深霧：環境 4.2 單位就起霧、密度 0.05 → 遠景分層融進地平霾 ----
@@ -5625,10 +5683,10 @@ class Leviathan {
       this._gFogStart = 9.0; this._gFogDens = 0.035;
       this.shader.setUniform("uCrack", 0.0);        // 生物不長裂縫光
       this._gCrack = null;                          // null = drawParts 不覆寫（維持 0）
-      this.shader.setUniform("uRim", 0.52);         // ★human65：邊光收斂成柔光暈，低模輪廓不再像霓虹線
-      this.shader.setUniform("uBump", 0.34);        // 皮膚微凹凸（保留玻璃大面）
-      this.shader.setUniform("uSpec", 0.58);        // ★human65：玻璃高光收斂（翼面不再滿片白斑）
-      this.shader.setUniform("uShine", 52.0);       // ★human65：亮點更緊、更像濕膜
+      this.shader.setUniform("uRim", 0.50);         // ★human74：邊光收斂成柔光暈，低模輪廓不再像霓虹線
+      this.shader.setUniform("uBump", 0.28);        // 皮膚微凹凸（降低高頻砂紙感）
+      this.shader.setUniform("uSpec", 0.50);        // ★human74：保留柔濕光澤，收斂成不刺眼的斑點
+      this.shader.setUniform("uShine", 58.0);       // 較緊的濕膜亮點
       this.shader.setUniform("uAO", 0.4);
       this.shader.setUniform("uTexOrg", [this.pose.x, this.pose.y, this.pose.z]);  // 皮膚紋理掛在身體框架
       this.shader.setUniform("uTexYaw", this.pose.heading);                        // → 移動/轉向時不游泳
@@ -5654,6 +5712,7 @@ class Leviathan {
         this.shader.setUniform("uAlien", 0.0);      // 獵物不會異形化（只有利維坦會）
         this.shader.setUniform("uChitin", 0.0);     // 獵物不吃利維坦的甲殼硬化（歸零防殘留）
         this.shader.setUniform("uWing", 0.0);       // ★獵物不吃翼面熾藍
+        this.shader.setUniform("uSurf", 0.0);       // ★human74：獵物維持環境材質（不吃利維坦皮膚/骨棘分流）
         this.shader.setUniform("uFury", 0.0);       // ★獵物不吃狂暴邊光
         // ★★human58 修 bug：drawParts 會用「per-part 快取」覆寫 uChitin/uWing/uFury
         //   （見 drawParts：uChitin = part.noChit ? 0 : (this._gChit || 0)）。
