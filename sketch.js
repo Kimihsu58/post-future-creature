@@ -24,6 +24,17 @@ let flashFixed = null;         // ?flash=N 強制固定閃電亮度（除錯用�
 let camSnap = false;           // true = 下一幀直接跳到目標視角（切換瞬間用）
 let paused = false;
 
+// ---- human75：互動狀態（導覽／隱藏介面／截圖／滑鼠與觸控 Pointer Events） ----
+let uiHidden = false;          // 純觀察模式（H）
+let tour = { open: false, index: 0, saved: null };
+let resonanceCount = 0;        // 共鳴觸發次數（點牠／Q／導覽）
+let snapshotCount = 0;         // 成功產生的 PNG 張數
+let lastSnapshot = null;       // 最近一張截圖：{ name, size, type, w, h, at }
+const activePointers = new Map();   // pointerId → { x, y, type }
+let pointerDrag = null;        // 單指／滑鼠拖曳狀態
+let pinch = null;              // 雙指縮放上次距離
+let lastPointerState = "mouse";
+
 // ---- 遠端診斷信標（網址加 ?dbg=1 才啟動；一般使用完全不運作） ----
 //   把「頁面錯誤 / F 鍵按下了沒 / 每 5 秒心率」送回伺服器 log，用來抓「無聲失敗」
 const DBG = new URLSearchParams(location.search).has("dbg");
@@ -75,6 +86,26 @@ let lastAbsYaw = camDefaults.yaw;  // 最後一幀的「絕對」yaw（切回自
 let panUntil = 0;              // 自由環視：手動平移後這段時間內暫停自動追蹤
 
 const CAM_LABELS = { orbit: "自由軌道", follow: "跟隨追蹤", head: "頭部特寫" };
+
+// human75：直向窄畫面（手機）橫向視野較窄，寬體利維坦會左右被裁掉 →
+//   依畫面比例把相機距離放大（桌面／橫向比例 ≥0.96 完全不變；旋轉裝置即時換算）。
+let camAspectK = 1;
+function aspectCamScale() {
+  const a = (typeof width === "number" && typeof height === "number" && width > 0 && height > 0)
+    ? width / height : 1;
+  return Math.max(1, Math.min(1.95, 0.96 / a));
+}
+function camDist(base) { return base * camAspectK; }
+function refreshAspectCamScale() {
+  if (typeof width !== "number" || typeof height !== "number" || width <= 0 || height <= 0) return camAspectK;
+  const k = aspectCamScale();
+  if (Math.abs(k - camAspectK) > 1e-4) {
+    camState.dist = Math.max(2.2, Math.min(30, camState.dist * (k / camAspectK)));
+    camAspectK = k;
+    camSnap = true;
+  }
+  return camAspectK;
+}
 
 // ---------------------------------------------------------------------------
 // 顯示致命錯誤：大紅條（模型載入失敗等，絕不靜默）
@@ -314,9 +345,10 @@ function setup() {
 
   // 支援網址參數設定初始狀態（例：?shade=glow&cam=head&speed=2.5&yaw=1.5）
   const q = new URLSearchParams(location.search);
+  refreshAspectCamScale();   // human75：直向窄畫面先套用相機距離倍率（?dist= 仍可明確覆寫）
   if (q.get("shade")) setShade(q.get("shade"));
   if (q.get("cam")) setCam(q.get("cam"));
-  if (q.get("env")) setEnv(q.get("env"));
+  if (q.get("env")) setEnv(q.get("env"), { silent: true });
   for (const key of ["speed", "spine", "wing", "belly", "tent", "bio", "abs"]) {
     if (q.has(key)) setSlider(key, parseFloat(q.get(key)));
   }
@@ -378,9 +410,17 @@ function setup() {
   if (q.has("pitch")) camState.pitch = parseFloat(q.get("pitch"));
   if (q.has("dist")) camState.dist = parseFloat(q.get("dist"));
   frameRate(60);
+  // human75：把目前環境／視角／音效／提示同步到新 UI（HTML 若被舊快取影響也能對上）
+  setEnv(env, { silent: true });
+  syncCamUI();
+  syncSoundUI();
+  syncFullscreenUI();
+  syncHintForPointer();
+  syncTourGap();
   // human71b：預熱 AudioContext（實測 new AudioContext() ~60ms）；成本留在載入期，
   //   避免第一次自主狩獵聲音在動畫中同步建立造成 80ms 掉幀。不能/不該出聲時 gate() 會靜默。
   if (window.SFX && typeof SFX.prewarm === "function") SFX.prewarm();
+  if (window.SFX && typeof SFX.ambient === "function") SFX.ambient(env);
   // human71b：載入完成 → 撤掉載入監看（若剛才慢載入已顯示提示，一併收掉）
   window.__bootOK = true;
   clearTimeout(window.__bootWatch);
@@ -397,22 +437,81 @@ function setShade(name) {
   shadeMode = name;
 }
 
-// 以名稱切換環境（深海 ↔ 逆世界；直接改狀態 + 重算要畫的物件/配色）
-function setEnv(name) {
+// 以名稱切換環境（深海 ↔ 逆世界；直接改狀態 + 重算要畫的物件/配色 + 同步 UI/氛圍音）
+function setEnv(name, opts = {}) {
+  if (name !== "sea" && name !== "up") return;
+  const prev = env;
+  const changed = prev !== name;
   env = name;
-  if (levi) levi.setEnv(name);
+  if (levi) {
+    // 切到深海時：地行獸不在深海，進行中的追擊先收手（保留短冷卻，切回不會立刻又撲）
+    if (changed && env === "sea" && levi.hunt && levi.hunt.active) {
+      levi.hunt.active = false;
+      levi.hunt.walker = null;
+      levi.hunt.auto = false;
+      levi.hunt.cd = Math.max(levi.hunt.cd, 1.5);
+    }
+    levi.setEnv(env);
+    if (changed && typeof levi.setLure === "function") levi.lure = null;
+  }
+  if (changed) {
+    flashV = 0; flashT = -1;
+    flashNext = env === "up" ? 2.2 + Math.random() * 2.4 : 4;
+    const layer = document.getElementById("fx-layer");
+    if (layer) layer.innerHTML = "";          // 切換世界時清掉上一世界的殘影
+  }
   lastEvoSig = "";
   syncAutoUI();
+  const btn = document.getElementById("btn-env");
+  if (btn) {
+    btn.textContent = env === "sea" ? "深海" : "逆世界";
+    btn.dataset.env = env;
+    btn.classList.toggle("is-sea", env === "sea");
+    btn.title = `B 切換環境（目前：${env === "sea" ? "深海" : "逆世界"}）`;
+  }
+  const st = document.getElementById("stat-env");
+  if (st) st.textContent = env === "sea" ? "深海" : "逆世界";
+  document.body.dataset.env = env;
+  if (window.SFX && typeof SFX.ambient === "function") SFX.ambient(env);
+  if (!opts.silent && changed) {
+    huntMsg(env === "sea" ? "環境 · 深海（點水面或海床可引導）" : "環境 · 逆世界（點甲獸可鎖定捕食）");
+  } else if (!opts.silent && !changed) {
+    huntMsg(env === "sea" ? "目前已在深海" : "目前已在逆世界");
+  }
+}
+
+function toggleEnv() {
+  setEnv(env === "up" ? "sea" : "up");
 }
 
 // 以名稱切換攝影機模式（面板已刪 → 直接改狀態 + 同步 HUD 視角文字）
-function setCam(name) {
+function setCam(name, opts = {}) {
   if (!(name in CAM_LABELS)) return;           // 不合法的值維持原模式
   camMode = name;
   camSnap = true;                              // 切換瞬間先跳到位，再柔和追蹤
   panUntil = 0;                                // 重新開始自動追蹤生物
   camState.yaw = (name === "orbit") ? lastAbsYaw : 0;   // follow/head：yaw 變成相對偏移
-  document.getElementById("view-mode-label").textContent = CAM_LABELS[camMode];
+  // human75：切換視角時把距離帶回該模式預設，避免「頭部特寫 3.4」殘留到自由軌道
+  // （URL ?dist= 在 setup 較晚才套用；導覽卡也會在 setCam 後自己指定距離。）
+  camState.dist = camDist((name === "orbit") ? 9.4 : (name === "follow") ? 9.5 : 3.4);
+  syncCamUI();
+  if (opts.announce) huntMsg("視角 · " + CAM_LABELS[camMode]);
+}
+
+function syncCamUI() {
+  const lbl = document.getElementById("view-mode-label");
+  if (lbl) lbl.textContent = CAM_LABELS[camMode] || camMode;
+  const btn = document.getElementById("btn-cam");
+  if (btn) {
+    btn.classList.toggle("mode-follow", camMode === "follow");
+    btn.classList.toggle("mode-head", camMode === "head");
+    btn.title = `C 切換視角（目前：${CAM_LABELS[camMode] || camMode}）`;
+  }
+}
+
+function cycleCam() {
+  const order = ["orbit", "follow", "head"];
+  setCam(order[(order.indexOf(camMode) + 1) % order.length], { announce: true });
 }
 
 // 依名稱設定參數（面板已刪 → 直接寫 params；HUD 頻率數字一併同步）
@@ -424,62 +523,124 @@ function setSlider(key, val) {
 }
 
 // ---------------------------------------------------------------------------
-// UI 接線：滑桿、單選鈕、按鈕
+// UI 接線：按鈕、導覽卡、音效／全螢幕狀態、畫布 Pointer Events
 // ---------------------------------------------------------------------------
-function wireUI() {
-  // 滑桿與單選鈕都屬於已刪除的右側面板 → 沒有可接的元素；
-  // 參數改走網址（?speed= / ?shade= / ?env= / ?cam=）→ setSlider/setShade/…
-  buildEvoPanel();
-
-  // 按鈕（blur 避免空白鍵重複觸發按鈕）
-  document.getElementById("btn-pause").addEventListener("click", e => {
-    togglePause(); e.target.blur();
-  });
-  document.getElementById("btn-reset").addEventListener("click", e => {
-    resetPose(); e.target.blur();
-  });
-  document.getElementById("btn-hunt").addEventListener("click", e => {
-    tryHunt("btn"); e.target.blur();        // blur：點完按鈕不搶走鍵盤焦點
-  });
-  // human71：自主同化開關（按鈕 / E 鍵）；狀態文字同步到 tech panel 與同化面板
-  const btnAuto = document.getElementById("btn-auto");
-  if (btnAuto) {
-    btnAuto.addEventListener("click", e => {
-      if (levi && levi.autoEvo) {
-        levi.setAutoEvo(!levi.autoEvo.enabled);
-        syncAutoUI();
-      }
-      e.target.blur();
-    });
-  }
-  // 音效開關：點按鈕或按 M；按鈕文字反映目前狀態（AudioContext 需第一次互動才解鎖）
+function syncSoundUI() {
   const btnSound = document.getElementById("btn-sound");
-  const syncSound = () => {
-    if (btnSound) btnSound.textContent = (SFX && SFX.muted) ? "靜音" : "音效";
-  };
-  if (btnSound) {
-    btnSound.addEventListener("click", e => {
-      SFX.toggle(); syncSound(); e.target.blur();
+  if (!btnSound) return;
+  const muted = !!(typeof SFX !== "undefined" && SFX.muted);
+  btnSound.textContent = muted ? "靜音" : "音效";
+  btnSound.classList.toggle("muted", muted);
+  btnSound.title = muted ? "M 音效（目前靜音）" : "M 音效（目前開啟）";
+}
+
+function toggleSound() {
+  if (typeof SFX === "undefined") return;
+  SFX.toggle();
+  syncSoundUI();
+  huntMsg(SFX.muted ? "音效 · 已靜音" : "音效 · 已開啟（含環境氛圍與遠雷）");
+}
+
+// 觸控裝置與滑鼠顯示不同操作提示（桌機保留完整快捷鍵）
+function syncHintForPointer() {
+  const el = document.getElementById("hud-hint");
+  if (!el) return;
+  const coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  el.textContent = coarse
+    ? "單指環視 · 雙指縮放 · 點利維坦共鳴 · 點水面／地面引導 · 點甲獸捕食"
+    : "拖曳環視 · 右鍵平移 · 滾輪縮放 · 點利維坦共鳴 · 點水面／地面引導 · 點甲獸捕食 · T 導覽";
+}
+
+// human75：手機導覽卡浮在「實際控制列高度」上方 12px，不寫死 122px →
+//   320px 窄機型控制列多折一行、或系統字體變大時也不會被按鈕壓住。
+function syncTourGap() {
+  const ctr = document.querySelector(".controls");
+  const root = document.documentElement;
+  if (!ctr || !root || !window.innerHeight) return;
+  const r = ctr.getBoundingClientRect();
+  if (r.height <= 0 || r.top <= 0) return;
+  root.style.setProperty("--tour-gap", Math.ceil(window.innerHeight - r.top + 12) + "px");
+}
+
+function wireUI() {
+  buildEvoPanel();
+  const on = (id, fn) => {
+    const el = document.getElementById(id);
+    if (!el) return null;
+    el.addEventListener("click", e => {
+      fn(e);
+      if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
     });
-    syncSound();
+    return el;
+  };
+
+  on("btn-pause", () => togglePause());
+  on("btn-reset", () => resetPose());
+  on("btn-hunt", () => tryHunt("btn"));
+  on("btn-cam", () => cycleCam());
+  on("btn-env", () => toggleEnv());
+  on("btn-call", () => triggerResonance("button"));
+  on("btn-tour", () => toggleTour());
+  on("btn-photo", () => triggerSnapshot("button"));
+  on("btn-full", () => toggleFullscreen());
+  on("btn-hide", () => toggleUiHidden());
+
+  // human71：自主同化開關（按鈕／E 鍵）；狀態文字同步到 tech panel 與同化面板
+  on("btn-auto", () => {
+    if (levi && levi.autoEvo) {
+      levi.setAutoEvo(!levi.autoEvo.enabled);
+      syncAutoUI();
+    }
+  });
+  on("btn-sound", () => toggleSound());
+
+  // human75：導覽卡按鈕、隱藏介面時的恢復入口
+  on("tour-prev", () => prevTourStep());
+  on("tour-next", () => nextTourStep());
+  on("tour-exit", () => endTour(false));
+  on("ui-restore", () => setUiHidden(false));
+
+  // 全螢幕狀態同步（Esc 或瀏覽器 UI 退出時按鈕文字要跟著還原）
+  document.addEventListener("fullscreenchange", syncFullscreenUI);
+  document.addEventListener("webkitfullscreenchange", syncFullscreenUI);
+
+  // 觸控裝置提示文字（媒體查詢變化時也更新：接滑鼠的平板等）
+  const mqCoarse = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
+  if (mqCoarse) {
+    if (mqCoarse.addEventListener) mqCoarse.addEventListener("change", syncHintForPointer);
+    else if (mqCoarse.addListener) mqCoarse.addListener(syncHintForPointer);
   }
-  //（原 ⚙️ 參數面板按鈕 —— 面板已依需求刪除，接線一併移除）
+
+  // human75：滑鼠／觸控／手寫筆統一的畫布操作（不再用 p5 全域 mousePressed 等，避免雙重觸發）
+  const cv = document.querySelector("#sketch-holder canvas");
+  if (cv) wireCanvasInput(cv);
+  // 說明列的滑鼠提示（setup 尾端還會再呼叫，確保 p5 就緒）
+  syncSoundUI();
+  syncHintForPointer();
+  syncTourGap();
 }
 
 function togglePause() {
   paused = !paused;
-  document.getElementById("btn-pause").textContent =
-    paused ? "繼續" : "暫停";
+  const btn = document.getElementById("btn-pause");
+  if (btn) {
+    btn.textContent = paused ? "繼續" : "暫停";
+    btn.classList.toggle("on", paused);
+    btn.setAttribute("aria-pressed", paused ? "true" : "false");
+  }
 }
 
 function resetPose() {
   Object.assign(camState, camDefaults);
+  camState.dist = camDist(camDefaults.dist);   // human75：直向窄畫面維持相同構圖
   if (levi) levi.resetPose();     // 生物回到出生點（human71：保留六器官等級，自主同化重新觀察）
   for (const w of walkers) w.resetPose(); // 地行獸也回出生點（清除被吃狀態）
   lastAbsYaw = camDefaults.yaw;
   panUntil = 0;
   simT = 0;
   lastEvoSig = "";
+  const layer = document.getElementById("fx-layer");
+  if (layer) layer.innerHTML = "";
   syncAutoUI();
 }
 
@@ -500,11 +661,13 @@ function applyCamera(p) {
       goal = { tx: P.x, ty: P.y, tz: P.z + 0.1 };   // 軟跟著生物
     }
   } else if (camMode === "follow") {
-    goal = { tx: P.x, ty: P.y, tz: P.z + 0.4, dist: 9.5 };
+    if (levi && millis() > panUntil) goal = { tx: P.x, ty: P.y, tz: P.z + 0.4, dist: camDist(9.5) };
     absYaw = Math.PI - P.heading + c.yaw;   // 站在生物正後方 + 使用者偏移
   } else if (camMode === "head") {
-    const h = levi ? levi.headWorld(simT) : [0, 1.5, 0.5];
-    goal = { tx: h[0], ty: h[1], tz: h[2], dist: 3.4 };
+    if (levi && millis() > panUntil) {
+      const h = levi.headWorld(simT);
+      goal = { tx: h[0], ty: h[1], tz: h[2], dist: camDist(3.4) };
+    }
     absYaw = -P.heading + c.yaw;            // 正前方回望臉 + 使用者偏移
   }
 
@@ -537,42 +700,367 @@ function applyCamera(p) {
 }
 
 // ---------------------------------------------------------------------------
-// 滑鼠控制：左鍵旋轉 / 右鍵平移 / 滾輪縮放
+// human75：畫布投影／射線 → 直接點擊互動（滑鼠、觸控、手寫筆統一 Pointer Events）
+//   投影與 p5 攝影機同一組 eye/target、垂直 FOV = PI/3；螢幕 y 向下。
 // ---------------------------------------------------------------------------
-function mousePressed() {
-  // 只有真正點在畫布上才啟動拖曳（點到參數面板不算）
-  const ev = window.event;
-  if (!ev || !ev.target || ev.target.tagName !== "CANVAS") { dragging = null; return; }
-  lastMouse = { x: mouseX, y: mouseY };
-  if (mouseButton === LEFT) dragging = "rot";
-  else if (mouseButton === RIGHT) dragging = "pan";
+function fxLayer() { return document.getElementById("fx-layer"); }
+
+function canvasPointFromEvent(e, cv) {
+  const el = cv || document.querySelector("#sketch-holder canvas");
+  if (!el) return { x: 0, y: 0 };
+  const rect = el.getBoundingClientRect();
+  const cw = (typeof width === "number" && width) || rect.width || 1;
+  const ch = (typeof height === "number" && height) || rect.height || 1;
+  return {
+    x: (e.clientX - rect.left) * cw / Math.max(1, rect.width),
+    y: (e.clientY - rect.top) * ch / Math.max(1, rect.height),
+  };
 }
 
-function mouseDragged() {
-  if (!dragging) return;
-  const dx = mouseX - lastMouse.x, dy = mouseY - lastMouse.y;
-  lastMouse = { x: mouseX, y: mouseY };
-  if (dragging === "rot") {
-    camState.yaw -= dx * 0.005;
-    camState.pitch = Math.max(-1.45, Math.min(1.45, camState.pitch + dy * 0.005));
-  } else if (dragging === "pan") {
-    // 平移方向要跟著攝影機的「右」與「上」；6 秒內不自動追蹤生物
-    const c = camState;
-    const rx = Math.cos(c.yaw), ry = -Math.sin(c.yaw);       // 攝影機右方向（水平）
-    const s = c.dist * 0.0016;
-    c.tx -= rx * dx * s; c.ty -= ry * dx * s;
-    c.tz += dy * s;
+// 世界座標 → 螢幕像素；depth<=0 代表在鏡頭後方（不可點）
+function worldToScreen(wx, wy, wz) {
+  if (!levi || !levi.camEye || !levi.camTarget) return null;
+  const e = levi.camEye, b = skyCamBasis();
+  const vx = wx - e[0], vy = wy - e[1], vz = wz - e[2];
+  const depth = vx * b.fwd[0] + vy * b.fwd[1] + vz * b.fwd[2];
+  if (depth <= 0.12) return null;
+  const thf = Math.tan(PI / 6), aspect = width / height;
+  const ndcX = (vx * b.right[0] + vy * b.right[1] + vz * b.right[2]) / (depth * thf * aspect);
+  const ndcY = (vx * b.up[0] + vy * b.up[1] + vz * b.up[2]) / (depth * thf);
+  const sx = (0.5 + 0.5 * ndcX) * width;
+  const sy = (0.5 - 0.5 * ndcY) * height;      // p5 螢幕 y 向下；up 在 NDC +y
+  return {
+    x: sx, y: sy, depth,
+    pxPerUnit: (height * 0.5) / (depth * thf),
+    visible: sx > -120 && sx < width + 120 && sy > -120 && sy < height + 120,
+  };
+}
+
+// 螢幕像素 → 世界射線（單位方向）
+function screenRay(mx, my) {
+  if (!levi || !levi.camEye || !levi.camTarget) return null;
+  const e = levi.camEye, b = skyCamBasis();
+  const thf = Math.tan(PI / 6), aspect = width / height;
+  const nx = (mx / width) * 2 - 1;
+  const ny = 1 - (my / height) * 2;
+  let dx = b.fwd[0] + b.right[0] * nx * thf * aspect + b.up[0] * ny * thf;
+  let dy = b.fwd[1] + b.right[1] * nx * thf * aspect + b.up[1] * ny * thf;
+  let dz = b.fwd[2] + b.right[2] * nx * thf * aspect + b.up[2] * ny * thf;
+  const l = Math.hypot(dx, dy, dz) || 1;
+  return { ox: e[0], oy: e[1], oz: e[2], dx: dx / l, dy: dy / l, dz: dz / l };
+}
+
+// 點到利維坦了嗎？（身體中心＋頭＋尾三段投影，半徑依透視距離換算）
+function pickCreature(mx, my) {
+  if (!levi || !levi.pose) return false;
+  const P = levi.pose;
+  const fx = -Math.sin(P.heading), fy = Math.cos(P.heading);
+  const h = (typeof levi.headWorld === "function") ? levi.headWorld(simT) : [P.x + fx * 2.5, P.y + fy * 2.5, P.z];
+  const pts = [
+    { w: [P.x, P.y, P.z + 0.2], r: 2.05 },
+    { w: [h[0], h[1], h[2]], r: 1.15 },
+    { w: [P.x - fx * 1.9, P.y - fy * 1.9, P.z + 0.15], r: 1.35 },
+  ];
+  for (const c of pts) {
+    const s = worldToScreen(c.w[0], c.w[1], c.w[2]);
+    if (!s) continue;
+    const rr = Math.max(28, c.r * s.pxPerUnit);
+    if (Math.hypot(mx - s.x, my - s.y) <= rr) return true;
+  }
+  return false;
+}
+
+// 點到哪隻地行獸？（只挑沒被吃、沒被吞、最近的；深海沒有）
+function pickWalker(mx, my, slack = 1) {
+  if (env !== "up" || !walkers || !walkers.length) return null;
+  let best = null, bestD = 1;
+  for (const w of walkers) {
+    if (!w || w.eaten || w.swallow) continue;
+    const s = worldToScreen(w.x, w.y, w.z + 0.32);
+    if (!s || !s.visible) continue;
+    const rr = Math.max(28, 1.35 * s.pxPerUnit) * slack;
+    const d = Math.hypot(mx - s.x, my - s.y) / rr;
+    if (d <= 1 && d < bestD) { bestD = d; best = w; }
+  }
+  return best;
+}
+
+// 點空白處 → 引導點：先試海床（真正的地面高度），射線太水平就取水中一點
+function screenToGuidePoint(mx, my) {
+  const ray = screenRay(mx, my);
+  if (!ray) return null;
+  if (ray.dz < -0.015) {
+    let plane = -11.2, hit = null;
+    for (let i = 0; i < 3; i++) {
+      const t = (plane - ray.oz) / ray.dz;
+      if (!(t > 0.4 && t < 85)) break;
+      const hx = ray.ox + ray.dx * t, hy = ray.oy + ray.dy * t;
+      if (Math.hypot(hx, hy) > 27) break;
+      const zf = (levi && typeof levi.floorZ === "function" ? levi.floorZ(hx, hy) : -11.2) + 0.06;
+      if (Math.abs(zf - plane) < 0.07) { hit = { x: hx, y: hy, z: zf, kind: "ground" }; break; }
+      plane = zf;
+    }
+    if (hit) return hit;
+  }
+  if (ray.dz > 0.30) return null;               // 明顯朝天空 → 不放置
+  const dist = Math.max(4.6, Math.min(13.5, camState.dist || 9.4));
+  let px = ray.ox + ray.dx * dist, py = ray.oy + ray.dy * dist, pz = ray.oz + ray.dz * dist;
+  const rr = Math.hypot(px, py);
+  if (rr > 23) { const k = 23 / rr; px *= k; py *= k; }
+  pz = Math.max(-8.6, Math.min(-2.8, pz));
+  return { x: px, y: py, z: pz, kind: "water" };
+}
+
+function creatureScreenPos() {
+  if (!levi || !levi.pose) return null;
+  const P = levi.pose;
+  return worldToScreen(P.x, P.y, P.z + 0.35);
+}
+
+function panForScreenX(x) {
+  const w = (typeof width === "number" && width) ? width : 1;
+  return Math.max(-0.65, Math.min(0.65, (x / w - 0.5) * 1.25));
+}
+
+function spawnSonarFx(x, y, envName, scale = 1) {
+  const layer = fxLayer();
+  if (!layer) return;
+  const el = document.createElement("div");
+  el.className = "fx-sonar " + (envName === "sea" ? "is-sea" : "is-up");
+  el.style.left = x.toFixed(1) + "px";
+  el.style.top = y.toFixed(1) + "px";
+  el.style.setProperty("--s", Math.max(0.7, Math.min(2.1, scale)).toFixed(2));
+  el.innerHTML = "<span></span><span></span><span></span>";
+  layer.appendChild(el);
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 1900);
+}
+
+function spawnBeaconFx(x, y, envName) {
+  const layer = fxLayer();
+  if (!layer) return;
+  const el = document.createElement("div");
+  el.className = "fx-beacon " + (envName === "sea" ? "is-sea" : "is-up");
+  el.style.left = x.toFixed(1) + "px";
+  el.style.top = y.toFixed(1) + "px";
+  el.innerHTML = '<i class="pulse"></i><i class="pulse"></i><i class="pulse"></i><i class="core"></i>';
+  layer.appendChild(el);
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2800);
+}
+
+// 共鳴（點利維坦／Q／共鳴按鈕）：實際吼聲＋身體柔光波＋屏幕聲納漣漪；逆世界還會驚嚇附近甲獸
+function triggerResonance(source = "button") {
+  if (!levi) return;
+  if (paused) { huntMsg("先解除暫停才能共鳴"); return; }
+  resonanceCount++;
+  if (typeof levi.resonancePulse === "function") levi.resonancePulse(env);
+  if (env === "up") {
+    for (const w of walkers) {
+      if (w && !w.eaten && !w.swallow) w.startleT = 1.5 + Math.random() * 0.5;
+    }
+  }
+  const s = creatureScreenPos();
+  if (s) {
+    const sc = Math.max(0.75, Math.min(1.9, s.pxPerUnit / 78));
+    spawnSonarFx(s.x, s.y, env, sc);
+  }
+  if (window.SFX) {
+    try {
+      if (typeof SFX.roar === "function") {
+        SFX.roar(env === "sea"
+          ? { dur: 1.5, f0: 92, f1: 46, amp: 0.30 }
+          : { dur: 1.05, f0: 132, f1: 58, amp: 0.34 });
+      }
+      if (typeof SFX.sonar === "function") {
+        SFX.sonar({ freq: env === "sea" ? 587.33 : 783.99, amp: 0.07, dur: 1.35, pan: panForScreenX(s ? s.x : width * 0.5) });
+      }
+    } catch (err) {}
+  }
+  const btn = document.getElementById("btn-call");
+  if (btn) {
+    btn.classList.remove("struck"); void btn.offsetWidth; btn.classList.add("struck");
+    setTimeout(() => btn.classList.remove("struck"), 700);
+  }
+  huntMsg(env === "up" ? "共鳴 · 地行獸受驚" : "共鳴 · 深海回聲");
+  evlog("resonate", "src=" + source + "&env=" + env);
+}
+
+// 聲納／引導信標：點空白水面或地面（12 秒內利維坦會轉向游過去）
+function placeBeacon(mx, my) {
+  if (!levi || typeof levi.setLure !== "function") return false;
+  const p = screenToGuidePoint(mx, my);
+  if (!p) return false;
+  const depthZ = p.kind === "water" ? Math.max(-8.0, Math.min(-3.4, p.z)) : null;
+  levi.setLure(p.x, p.y, p.z, 12, depthZ);
+  spawnBeaconFx(mx, my, env);
+  if (window.SFX && typeof SFX.sonar === "function") {
+    SFX.sonar({ freq: env === "sea" ? 880 : 987.77, amp: 0.042, dur: 0.9, pan: panForScreenX(mx) });
+  }
+  huntMsg(env === "sea" ? "聲納信標 · 引導利維坦前往" : "引導信標 · 引導利維坦前往");
+  evlog("beacon", "kind=" + p.kind + "&x=" + p.x.toFixed(1) + "&y=" + p.y.toFixed(1));
+  return true;
+}
+
+// 一次點擊（沒有拖曳）的優先順序：甲獸 → 捕食；利維坦 → 共鳴；空白 → 信標
+function handleCanvasTap(mx, my, pointerType) {
+  if (!levi) return;
+  const slack = (pointerType === "touch" || pointerType === "pen") ? 1.25 : 1.0;
+  const w = pickWalker(mx, my, slack);
+  if (w) { tryHuntTarget(w, "tap"); return; }
+  if (pickCreature(mx, my)) { triggerResonance("tap"); return; }
+  if (placeBeacon(mx, my)) return;
+  huntMsg("點利維坦共鳴 · 點甲獸捕食 · 點水面或地面引導");
+}
+
+function updateHoverCursor(cv, clientX, clientY) {
+  if (!cv || !levi) return;
+  const p = canvasPointFromEvent({ clientX, clientY }, cv);
+  const hit = pickWalker(p.x, p.y, 1.0) || pickCreature(p.x, p.y);
+  cv.style.cursor = hit ? "pointer" : "grab";
+}
+
+// ---- 畫布 Pointer Events：單指／左鍵環視、雙指捏合縮放、右／中鍵平移、輕點互動 ----
+function resetPointerState() {
+  activePointers.clear();
+  pointerDrag = null;
+  pinch = null;
+  const cv = document.querySelector("#sketch-holder canvas");
+  if (cv) { cv.classList.remove("dragging"); cv.style.cursor = ""; }
+}
+
+function pinchDistance() {
+  if (activePointers.size < 2) return null;
+  const pts = Array.from(activePointers.values());
+  return {
+    d: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
+    cx: (pts[0].x + pts[1].x) * 0.5,
+    cy: (pts[0].y + pts[1].y) * 0.5,
+  };
+}
+
+function wireCanvasInput(cv) {
+  cv.addEventListener("pointerdown", onCanvasPointerDown);
+  cv.addEventListener("pointermove", onCanvasPointerMove);
+  cv.addEventListener("pointerup", onCanvasPointerUp);
+  cv.addEventListener("pointercancel", onCanvasPointerCancel);
+  cv.addEventListener("pointerleave", onCanvasPointerLeave);
+  cv.addEventListener("wheel", onCanvasWheel, { passive: false });
+  cv.addEventListener("contextmenu", e => e.preventDefault());   // 右鍵拖曳平移：禁止瀏覽器選單
+  cv.addEventListener("dragstart", e => e.preventDefault());
+  window.addEventListener("blur", resetPointerState);
+}
+
+function onCanvasPointerDown(e) {
+  const cv = e.currentTarget;
+  if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+  lastPointerState = e.pointerType;
+  if (activePointers.size === 1) {
+    const mode = (e.pointerType === "mouse" && e.button !== 0) ? "pan" : "rot";
+    pointerDrag = {
+      id: e.pointerId, mode, x: e.clientX, y: e.clientY,
+      sx: e.clientX, sy: e.clientY, t0: performance.now(), moved: 0, type: e.pointerType,
+    };
+    pinch = null;
+  } else {
+    pointerDrag = null;            // 多指手勢不算點擊、也不再環視，只做捏合縮放
+    pinch = pinchDistance();
+  }
+  cv.classList.add("dragging");
+  if (e.cancelable) e.preventDefault();   // 阻止觸控選字／中鍵自動捲動；touch-action:none 另外擋手勢
+}
+
+function onCanvasPointerMove(e) {
+  const cv = e.currentTarget;
+  if (!activePointers.has(e.pointerId)) {
+    if (e.pointerType === "mouse" && activePointers.size === 0) updateHoverCursor(cv, e.clientX, e.clientY);
+    return;
+  }
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+  if (activePointers.size >= 2) {
+    const now = pinchDistance();
+    if (now && pinch && pinch.d > 4 && now.d > 4) {
+      // 雙指張開（距離變大）→ 靠近（dist 變小）
+      camState.dist = Math.max(2.2, Math.min(30, camState.dist * (pinch.d / now.d)));
+    }
+    pinch = now;
+    if (e.cancelable) e.preventDefault();
+    return;
+  }
+  if (!pointerDrag || pointerDrag.id !== e.pointerId) return;
+  const dx = e.clientX - pointerDrag.x, dy = e.clientY - pointerDrag.y;
+  pointerDrag.x = e.clientX; pointerDrag.y = e.clientY;
+  pointerDrag.moved += Math.hypot(dx, dy);
+  const sens = pointerDrag.type === "touch" ? 1.15 : 1.0;
+  const c = camState;
+  if (pointerDrag.mode === "rot") {
+    c.yaw -= dx * 0.0052 * sens;
+    c.pitch = Math.max(-1.45, Math.min(1.45, c.pitch + dy * 0.0048 * sens));
+  } else {
+    // 平移方向跟著攝影機目前的水平朝向（跟隨／頭部特寫也正確）；6 秒內不自動追蹤
+    const ang = lastAbsYaw;
+    const rx = Math.cos(ang), ry = -Math.sin(ang);
+    const sc = c.dist * 0.0016;
+    c.tx -= rx * dx * sc; c.ty -= ry * dx * sc;
+    c.tz += dy * sc;
     panUntil = millis() + 6000;
+  }
+  if (e.cancelable) e.preventDefault();
+}
+
+function onCanvasPointerUp(e) {
+  const cv = e.currentTarget;
+  if (!activePointers.has(e.pointerId)) return;
+  const drag = (pointerDrag && pointerDrag.id === e.pointerId) ? pointerDrag : null;
+  const wasOnly = activePointers.size === 1;
+  activePointers.delete(e.pointerId);
+  try { cv.releasePointerCapture(e.pointerId); } catch (err) {}
+  if (activePointers.size === 0) {
+    pointerDrag = null;
+    pinch = null;
+    cv.classList.remove("dragging");
+    if (drag && wasOnly) {
+      const elapsed = performance.now() - drag.t0;
+      if (drag.moved <= 9 && elapsed <= 700) {
+        const p = canvasPointFromEvent(e, cv);
+        handleCanvasTap(p.x, p.y, drag.type);          // 沒拖動 → 視為點擊／輕點
+      }
+    }
+    if (e.pointerType === "mouse") updateHoverCursor(cv, e.clientX, e.clientY);
+  } else {
+    pointerDrag = null;            // 還有手指在畫面上 → 等全部離開才算結束
+    pinch = pinchDistance();
+  }
+  if (e.cancelable) e.preventDefault();
+}
+
+function onCanvasPointerCancel(e) {
+  const cv = e.currentTarget;
+  if (!activePointers.has(e.pointerId)) return;
+  activePointers.delete(e.pointerId);
+  try { cv.releasePointerCapture(e.pointerId); } catch (err) {}
+  if (activePointers.size === 0) {
+    pointerDrag = null; pinch = null;
+    cv.classList.remove("dragging");
+  } else {
+    pointerDrag = null; pinch = pinchDistance();
   }
 }
 
-function mouseReleased() { dragging = null; }
+function onCanvasPointerLeave(e) {
+  if (e.pointerType === "mouse" && activePointers.size === 0 && e.currentTarget) {
+    e.currentTarget.style.cursor = "";
+  }
+}
 
-function mouseWheel(event) {
-  // 只有滑鼠在畫布上才縮放（在面板上要讓面板正常捲動）
-  if (event.target && event.target.tagName !== "CANVAS") return true;
-  camState.dist = Math.max(2.2, Math.min(30, camState.dist * (1 + event.delta * 0.0012)));
-  return false;                 // 阻止頁面捲動
+function onCanvasWheel(e) {
+  if (e.target !== e.currentTarget) return;
+  e.preventDefault();
+  let dy = e.deltaY;
+  if (e.deltaMode === 1) dy *= 16;
+  else if (e.deltaMode === 2) dy *= ((typeof height === "number" && height) || 800);
+  const k = e.ctrlKey ? 0.007 : 0.0014;        // 觸控板 pinch 送的是 ctrl+wheel，步幅較小
+  camState.dist = Math.max(2.2, Math.min(30, camState.dist * Math.exp(dy * k)));
 }
 
 // ---------------------------------------------------------------------------
@@ -707,23 +1195,299 @@ function syncAutoUI() {
   }
 }
 
-function keyPressed() {
-  if (key === " ") { togglePause(); return false; }
-  if (key === "r" || key === "R") resetPose();
-  if (key === "f" || key === "F") tryHunt("key");   // F 鍵 = 捕食（和「捕食」按鈕同一條路徑）
-  if (key === "e" || key === "E") {                 // E 鍵 = 自主同化開關
-    if (levi && levi.autoEvo) { levi.setAutoEvo(!levi.autoEvo.enabled); syncAutoUI(); }
+// ---------------------------------------------------------------------------
+// human75：導覽（T／導覽按鈕）——六步非模態導覽卡，逐步操作環境、視角、共鳴與同化
+// ---------------------------------------------------------------------------
+const TOUR_STEPS = [
+  {
+    title: "風暴裡的玻璃標本",
+    body: "這裡是逆世界：紅色閃電掠過荒原，三隻甲獸在礁岩間遊蕩。牠以玻璃為骨、以記憶為肉——拖曳可環視，滾輪或雙指能靠近。",
+    enter() {
+      setEnv("up", { silent: true });
+      setCam("orbit");
+      Object.assign(camState, { yaw: 1.02, pitch: -0.03, dist: camDist(10.6) });
+      camSnap = true;
+      flashNext = Math.min(flashNext, 1.1);
+    },
+  },
+  {
+    title: "共鳴：讓牠回應你",
+    body: "點一下利維坦，或按 Q：牠會發出深淵共鳴，身體亮起一道冷光，附近的甲獸也會受驚逃開。再點水面或地面，就能放下信標引導牠游過去。",
+    enter() {
+      setEnv("up", { silent: true });
+      setCam("follow");
+      Object.assign(camState, { yaw: 0, pitch: -0.02, dist: camDist(9.5) });
+      camSnap = true;
+      triggerResonance("tour");
+    },
+  },
+  {
+    title: "切換環境：潛入深海",
+    body: "同一個身體，兩種棲地。按 B 或「環境」切到深海：沒有甲獸、沒有自主同化，只剩低頻水壓、海雪與更長的玻璃回聲。",
+    enter() {
+      setEnv("sea", { silent: true });
+      setCam("orbit");
+      Object.assign(camState, { yaw: lastAbsYaw, pitch: -0.05, dist: camDist(9.8) });
+      camSnap = true;
+    },
+  },
+  {
+    title: "六器官：用吞食寫下演化",
+    body: "吞下一隻甲獸，就同化牠的性狀：脊刺、翼膜、甲殼、代謝、觸手、聲納各有五級，右下角標本帳頁會記下每一等。按 F 或點甲獸可主動捕食，E 切換自主同化。",
+    highlight: true,
+    enter() {
+      setEnv("up", { silent: true });
+      setCam("orbit");
+      Object.assign(camState, { yaw: 1.05, pitch: -0.08, dist: camDist(9.3) });
+      camSnap = true;
+      // 若場上還有活甲獸且不在冷卻中，直接示範一次追擊（不影響導覽結束後的自主設定）
+      if (levi && levi.env === "up" && !levi.hunt.active && levi.hunt.cd <= 0 &&
+          walkers.some(w => w && !w.eaten && !w.swallow)) {
+        levi.startHunt(walkers);
+      }
+    },
+  },
+  {
+    title: "靠近：頭部與眼",
+    body: "按 C 或「視角」可切換自由軌道、跟隨追蹤與頭部特寫。右鍵拖曳可平移；手機上單指環視、雙指捏合縮放。",
+    enter() {
+      setEnv("up", { silent: true });
+      setCam("head");
+      Object.assign(camState, { yaw: 0, pitch: -0.02, dist: camDist(3.4) });
+      camSnap = true;
+    },
+  },
+  {
+    title: "帶走一張標本照",
+    body: "按 H 隱藏介面，得到乾淨的觀察畫面；按 P 儲存一張不含介面的 PNG 標本照；按 U 進入全螢幕。準備好就開始自由探索吧。",
+    enter() {
+      setEnv("up", { silent: true });
+      setCam("orbit");
+      Object.assign(camState, { yaw: 0.98, pitch: -0.025, dist: camDist(8.2) });
+      camSnap = true;
+    },
+  },
+];
+
+function applyTourStep(i, opts = {}) {
+  const step = TOUR_STEPS[i];
+  if (!step) return;
+  tour.index = i;
+  const count = document.getElementById("tour-count");
+  const title = document.getElementById("tour-title");
+  const body = document.getElementById("tour-body");
+  const prev = document.getElementById("tour-prev");
+  const next = document.getElementById("tour-next");
+  const card = document.getElementById("tour-card");
+  if (count) count.textContent = String(i + 1).padStart(2, "0") + " / " + String(TOUR_STEPS.length).padStart(2, "0");
+  if (title) title.textContent = step.title;
+  if (body) body.textContent = step.body;
+  if (prev) prev.disabled = (i === 0);
+  if (next) next.textContent = (i === TOUR_STEPS.length - 1) ? "完成導覽" : "下一步";
+  const panel = document.getElementById("evo-panel");
+  if (panel) panel.classList.toggle("tour-highlight", !!step.highlight);
+  if (card && !opts.noAnim) {
+    card.classList.remove("tour-anim"); void card.offsetWidth; card.classList.add("tour-anim");
   }
-  if (key === "m" || key === "M") {                 // M 鍵 = 音效開關
-    if (typeof SFX !== "undefined") {
-      SFX.toggle();
-      const b = document.getElementById("btn-sound");
-      if (b) b.textContent = SFX.muted ? "靜音" : "音效";
-    }
+  if (!opts.manual && typeof step.enter === "function") {
+    try { step.enter(); } catch (err) { console.warn("[tour] step enter failed:", err); }
   }
 }
 
-// ── 捕食（F 鍵 / 「捕食」按鈕 共用同一條路徑）──
+function startTour() {
+  if (!levi || tour.open) return;
+  if (uiHidden) setUiHidden(false, { silent: true });
+  const saved = {
+    auto: !!(levi.autoEvo && levi.autoEvo.enabled),
+    delay: levi.autoEvo ? levi.autoEvo.delay : 6,
+    paused: paused,
+  };
+  tour.open = true;
+  tour.index = 0;
+  tour.saved = saved;
+  if (paused) togglePause();                 // 導覽需要動態，先恢復播放；結束時還原
+  if (levi.autoEvo) {
+    levi.setAutoEvo(false);                  // 導覽期間暫停自主同化，避免鏡頭示範被自動狩獵打斷
+    syncAutoUI();
+  }
+  const card = document.getElementById("tour-card");
+  if (card) card.hidden = false;
+  document.body.classList.add("tour-on");
+  const btn = document.getElementById("btn-tour");
+  if (btn) { btn.classList.add("on"); btn.textContent = "導覽中"; }
+  applyTourStep(0);
+  syncTourGap();                             // human75：按鈕文字／卡片內容都更新後，再依控制列實際高度留 12px 間距
+  huntMsg("導覽開始 · 共 " + TOUR_STEPS.length + " 步 · 按 T 或 Esc 可結束");
+  evlog("tour", "start&auto=" + (saved.auto ? 1 : 0));
+}
+
+function nextTourStep() {
+  if (!tour.open) return;
+  if (tour.index >= TOUR_STEPS.length - 1) { endTour(true); return; }
+  applyTourStep(tour.index + 1);
+}
+
+function prevTourStep() {
+  if (!tour.open || tour.index <= 0) return;
+  applyTourStep(tour.index - 1);
+}
+
+function endTour(completed = false) {
+  if (!tour.open) return;
+  const saved = tour.saved;
+  tour.open = false;
+  tour.index = 0;
+  tour.saved = null;
+  const card = document.getElementById("tour-card");
+  if (card) card.hidden = true;
+  document.body.classList.remove("tour-on");
+  const btn = document.getElementById("btn-tour");
+  if (btn) { btn.classList.remove("on"); btn.textContent = "導覽"; }
+  const panel = document.getElementById("evo-panel");
+  if (panel) panel.classList.remove("tour-highlight");
+  if (saved && levi && levi.autoEvo) {
+    levi.setAutoEvo(saved.auto, { delay: saved.delay });
+    syncAutoUI();
+  }
+  if (saved && saved.paused && !paused) togglePause();
+  huntMsg(completed ? "導覽完成 · 開始自由探索" : "導覽已結束");
+  evlog("tour", "end&completed=" + (completed ? 1 : 0));
+}
+
+function toggleTour() {
+  if (tour.open) endTour(false);
+  else startTour();
+}
+
+// ---------------------------------------------------------------------------
+// human75：純觀察模式（H）／PNG 標本截圖（P）／全螢幕（U）
+// ---------------------------------------------------------------------------
+function setUiHidden(hide, opts = {}) {
+  hide = !!hide;
+  const changed = hide !== uiHidden;
+  uiHidden = hide;
+  document.body.classList.toggle("ui-hidden", hide);
+  const restore = document.getElementById("ui-restore");
+  if (restore) restore.hidden = !hide;
+  const btnHide = document.getElementById("btn-hide");
+  if (btnHide) {
+    btnHide.classList.toggle("on", hide);
+    btnHide.setAttribute("aria-pressed", hide ? "true" : "false");
+  }
+  if (!opts.silent && changed) {
+    huntMsg(hide ? "介面已隱藏 · 按 H 或點右下角恢復" : "介面已恢復");
+  }
+}
+
+function toggleUiHidden() { setUiHidden(!uiHidden); }
+
+function syncFullscreenUI() {
+  const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const btn = document.getElementById("btn-full");
+  if (!btn) return;
+  btn.textContent = on ? "退出全螢幕" : "全螢幕";
+  btn.classList.toggle("on", on);
+  btn.title = on ? "U 退出全螢幕" : "U 全螢幕";
+}
+
+function toggleFullscreen() {
+  const d = document;
+  const el = d.documentElement;
+  try {
+    if (!(d.fullscreenElement || d.webkitFullscreenElement)) {
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (!req) { huntMsg("此瀏覽器不支援全螢幕 · 可按 F11"); return; }
+      const p = req.call(el);
+      if (p && typeof p.catch === "function") {
+        p.catch(() => huntMsg("瀏覽器未允許全螢幕 · 可按 F11 或系統快捷鍵"));
+      }
+    } else {
+      const exit = d.exitFullscreen || d.webkitExitFullscreen;
+      if (exit) {
+        const p = exit.call(d);
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      }
+    }
+  } catch (err) {
+    huntMsg("此瀏覽器不支援全螢幕 · 可按 F11");
+  }
+}
+
+function snapshotTimestamp(d) {
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+// 觸發快門白閃＋下載目前畫布（p5 保留 drawing buffer，PNG 為純場景、不含任何 HUD）
+function triggerSnapshot(source = "key") {
+  const cv = document.querySelector("#sketch-holder canvas");
+  if (!cv) { huntMsg("找不到畫布，暫時無法儲存截圖"); return; }
+  const shutter = document.getElementById("shutter");
+  if (shutter) {
+    shutter.classList.remove("flash"); void shutter.offsetWidth; shutter.classList.add("flash");
+  }
+  const name = `leviathan-${env}-${snapshotTimestamp(new Date())}.png`;
+  const finish = blob => {
+    if (!blob) { huntMsg("截圖失敗 · 瀏覽器沒有回傳影像"); return; }
+    let downloaded = false;
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = name; a.rel = "noopener"; a.style.display = "none";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      downloaded = true;
+    } catch (err) { downloaded = false; }
+    snapshotCount++;
+    lastSnapshot = {
+      name, size: blob.size, type: blob.type || "image/png",
+      w: cv.width, h: cv.height, at: Date.now(), downloaded,
+    };
+    window.__lastSnapshot = lastSnapshot;
+    huntMsg("已儲存觀察截圖 · " + name);
+    evlog("snapshot", "size=" + blob.size + "&w=" + cv.width + "&h=" + cv.height + "&src=" + source);
+  };
+  try {
+    if (typeof cv.toBlob === "function") cv.toBlob(finish, "image/png");
+    else {
+      const data = cv.toDataURL("image/png");
+      const bin = atob(data.split(",")[1]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      finish(new Blob([arr], { type: "image/png" }));
+    }
+  } catch (err) {
+    huntMsg("截圖失敗 · " + (err && err.message ? err.message : "未知錯誤"));
+  }
+}
+
+// ── 鍵盤快捷鍵（保留既有 Space / R / F / E / M，新增 C / B / Q / T / H / P / U / Esc）──
+function keyPressed() {
+  const me = window.event;
+  if (me && (me.metaKey || me.ctrlKey || me.altKey)) return;   // 不攔 Cmd/Ctrl 組合鍵
+  if (key === " " || keyCode === 32) { togglePause(); return false; }
+  if (key === "Escape" || keyCode === 27) {
+    if (tour.open) { endTour(false); return false; }
+    if (uiHidden) { setUiHidden(false); return false; }
+    return;
+  }
+  const k = (typeof key === "string" ? key : "").toLowerCase();
+  if (k === "r") resetPose();
+  else if (k === "f") tryHunt("key");                      // F 鍵 = 捕食
+  else if (k === "e") {                                    // E 鍵 = 自主同化開關
+    if (levi && levi.autoEvo) { levi.setAutoEvo(!levi.autoEvo.enabled); syncAutoUI(); }
+  }
+  else if (k === "m") toggleSound();                       // M 鍵 = 音效開關
+  else if (k === "c") cycleCam();                          // C = 切換視角
+  else if (k === "b") toggleEnv();                         // B = 切換環境
+  else if (k === "q") triggerResonance("key");             // Q = 共鳴
+  else if (k === "t") toggleTour();                        // T = 導覽
+  else if (k === "h") toggleUiHidden();                    // H = 隱藏介面
+  else if (k === "p") triggerSnapshot("key");              // P = 儲存 PNG
+  else if (k === "u") toggleFullscreen();                  // U = 全螢幕
+}
+
+// ── 捕食（F 鍵 / 「捕食」按鈕 / 點擊甲獸 共用同一條路徑）──
 //   失敗一定要講清楚原因（不再無聲失敗）
 function tryHunt(src) {
   evlog("fkey", "src=" + src);              // 診斷：有沒有送到頁面
@@ -735,6 +1499,7 @@ function tryHunt(src) {
     else if (levi.env !== "up") why = "深海沒有獵物 —— 要在逆世界（?env=up）";
     else if (levi.hunt.active) why = "正在追擊中…等牠咬到或放棄";
     else if (levi.hunt.cd > 0) why = `捕食冷卻中（剩 ${Math.ceil(levi.hunt.cd)} 秒）`;
+    else if (!walkers.some(w => w && !w.eaten && !w.swallow)) why = "場上暫時沒有可追的甲獸";
     evlog("fkeyfail", "why=" + encodeURIComponent(why));   // 診斷：失敗原因
     huntMsg("捕食 · " + why);
   } else {
@@ -742,7 +1507,68 @@ function tryHunt(src) {
   }
 }
 
-function windowResized() { resizeCanvas(windowWidth, windowHeight); }
+// human75：點擊指定甲獸 → 鎖定那一隻追擊（失敗沿用清楚的原因提示）
+function tryHuntTarget(w, src = "tap") {
+  if (!w) return false;
+  evlog("taphunt", "hue=" + w.hue + "&src=" + src);
+  if (paused) { huntMsg("先解除暫停才能捕食"); return false; }
+  if (!levi) return false;
+  if (levi.env !== "up") { huntMsg("捕食 · 深海沒有獵物"); return false; }
+  if (levi.hunt.active) { huntMsg("捕食 · 正在追擊中…等牠咬到或放棄"); return false; }
+  if (levi.hunt.cd > 0) { huntMsg(`捕食 · 冷卻中（剩 ${Math.ceil(levi.hunt.cd)} 秒）`); return false; }
+  const ok = levi.startHunt(walkers, { target: w });
+  if (!ok) { huntMsg("捕食 · 這隻甲獸暫時無法鎖定"); return false; }
+  const def = (typeof MUT_DEFS !== "undefined") ? MUT_DEFS[w.hue | 0] : null;
+  if (def) huntMsg("捕食 · 鎖定 " + def.name + "性狀");
+  return true;
+}
+
+// 除錯／自動化驗證用快照（不影響一般操作）
+window.__h75 = function () {
+  const a = levi && levi.autoEvo;
+  return {
+    build: (typeof LEVI_BUILD !== "undefined") ? LEVI_BUILD : null,
+    buildTag: window.BUILD_TAG || null,
+    env, cam: camMode, camState: { ...camState },
+    paused, uiHidden,
+    tour: { open: tour.open, index: tour.index, saved: tour.saved ? { ...tour.saved } : null },
+    lure: (levi && levi.lure) ? { ...levi.lure } : null,
+    resonanceCount, snapshotCount,
+    lastSnapshot: lastSnapshot ? { ...lastSnapshot } : null,
+    auto: a ? { enabled: !!a.enabled, state: a.state, target: a.target, delay: a.delay } : null,
+    hunt: levi ? {
+      active: !!levi.hunt.active, auto: !!levi.hunt.auto, cd: +(levi.hunt.cd || 0).toFixed(2),
+      hue: levi.hunt.walker ? (levi.hunt.walker.hue | 0) : null,
+    } : null,
+    levi: levi ? {
+      x: +levi.pose.x.toFixed(3), y: +levi.pose.y.toFixed(3), z: +levi.pose.z.toFixed(3),
+      heading: +levi.pose.heading.toFixed(3),
+      meals: levi.meals, muts: [...levi.muts],
+      assim: levi.assim ? { t: +(+levi.assim.t).toFixed(2), dur: levi.assim.dur, hue: levi.assim.hue, soft: !!levi.assim.soft } : null,
+    } : null,
+    walkers: walkers.map(w => ({
+      hue: w.hue, x: +w.x.toFixed(2), y: +w.y.toFixed(2), z: +w.z.toFixed(2),
+      eaten: !!w.eaten, swallow: !!w.swallow, startleT: +(w.startleT || 0).toFixed(2),
+    })),
+    sfx: (typeof SFX !== "undefined") ? {
+      muted: SFX.muted, counts: { ...SFX.counts },
+      ctx: SFX.ctx ? SFX.ctx.state : null,
+      ambientEnv: SFX.ambientEnv, ambientActive: SFX._ambientEnvActive,
+      ambientNodes: !!SFX._ambientNodes,
+    } : null,
+    pointers: activePointers.size,
+    lastPointer: lastPointerState,
+    fullscreen: !!(document.fullscreenElement || document.webkitFullscreenElement),
+    size: { w: (typeof width === "number" ? width : 0), h: (typeof height === "number" ? height : 0) },
+  };
+};
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+  refreshAspectCamScale();
+  syncHintForPointer();
+  syncTourGap();
+}
 
 // ★human59 重建場景 framebuffer（自適應解析度換檔用）；舊的先 remove 釋放 GPU 記憶體
 function rebuildFbScene() {
@@ -798,6 +1624,7 @@ function draw() {
   }
 
   // ── 紅色閃電（只在逆世界）：每 5~13 秒一次「雙閃」包絡，紅光掃過整個場景 ──
+  const flashWasOn = flashT >= 0;
   if (flashFixed !== null) {
     flashV = flashFixed;                       // ?flash=N 強制固定亮度（除錯用）
   } else if (env !== "up" || paused) {
@@ -820,6 +1647,11 @@ function draw() {
     else if (e < 0.13) flashV = 0.25;     // 暗下
     else if (e < 0.24) flashV = 0.9;      // 第 2 閃
     else flashV = Math.max(0, 1 - (e - 0.24) / 0.31);      // 拖尾衰減
+  }
+  // human75：閃電點亮的那一瞬間排一聲遠雷（延遲 0.16~0.44 秒 → 先見光後聞雷）
+  if (flashFixed === null && env === "up" && !paused && !flashWasOn && flashT >= 0 &&
+      window.SFX && typeof SFX.thunder === "function") {
+    SFX.thunder({ when: 0.16 + Math.random() * 0.28, strength: 0.85 + Math.random() * 0.25 });
   }
   levi.flash = flashV;
 

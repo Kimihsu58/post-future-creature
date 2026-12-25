@@ -8,7 +8,7 @@
 // 每幀：把「基礎頂點」按物理規則位移 → 「動畫頂點」，再丟給 WEBGL 畫。
 // ============================================================================
 
-const LEVI_BUILD = "human74";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
+const LEVI_BUILD = "human75";   // 腳本版本（與 index.html 的 BUILD_TAG 比對 → HUD 徽章防舊快取）
 
 // ---------------------------------------------------------------------------
 // human71 深淵同化：吃「對應性狀」的地形獸 → 把獵物併入身體、長出器官（不再收集六色）
@@ -3456,6 +3456,29 @@ class Leviathan {
   }
 
   // ==========================================================================
+  // human75：共鳴波（點擊利維坦／Q）——短促柔和的頭→尾組織波，不動玩法數值；
+  //   hue = -3 且 soft=true，讓 render 用中性冷光/暖光取代器官色與完全體白波。
+  // ==========================================================================
+  resonancePulse(envName) {
+    this.assim = { t: 0, dur: 1.7, hue: -3, soft: true };
+    this.assimSoftColor = (envName || this.env) === "sea" ? [148, 224, 255] : [255, 196, 150];
+  }
+
+  // ==========================================================================
+  // human75：聲納信標（點擊地面／水面）——引導漫遊方向與深度，12 秒未到自動失效
+  //   實際轉向與下潛寫在 roam() 的 ②a 與 ⑤；狩獵優先時信標自動讓位。
+  // ==========================================================================
+  setLure(x, y, z, seconds = 12, depthZ = null) {
+    // depthZ：水中點擊時直接指定巡航深度；省略（地面信標）則在 roam 取 z+4 的懸浮高度
+    this.lure = {
+      x, y, z,
+      depthZ: Number.isFinite(depthZ) ? depthZ : null,
+      until: this.wt + Math.max(2, seconds),
+    };
+    return this.lure;
+  }
+
+  // ==========================================================================
   // 捕食（F 鍵 / ?hunt=1）：鎖定「最近的活地行獸」追擊；roam() 內的②c 接管導航
   //   walkers = 地行獸陣列（也可傳單隻，內部統一成陣列）
   // ==========================================================================
@@ -3463,6 +3486,7 @@ class Leviathan {
     const list = Array.isArray(walkers) ? walkers : (walkers ? [walkers] : []);
     if (this.env !== "up" || !list.length) return false;          // 深海/沒有獵物
     if (this.hunt.active || this.hunt.cd > 0) return false;       // 進行中/冷卻中
+    this.lure = null;                                             // 狩獵優先於信標引導
     // 挑「沒被吃掉、也沒正在被吞」的獵物；手動 F = 最近一隻，
     // 自動演化（opts.auto）可指定目標或指定顏色（挑該色最近的一隻）。
     const alive = w => w && !w.eaten && !w.swallow;
@@ -3943,6 +3967,7 @@ class Leviathan {
     this.pose = { x: 0, y: 0, z: -4, heading: 0.6, bank: 0, nose: 0 };
     this.baseDir = 0.6;    // 漫遊基底方向（heading 空間）
     this.wt = 7;           // 漫遊相位
+    this.lure = null;      // human75：重置時清除聲納信標引導
     this.hunt = { active: false, t: 0, cd: 0, walker: null,
                   auto: false, targetHue: -1, log: -1 };   // 捕食狀態
     // human69：避障轉向的平滑狀態（避免左右候選每幀翻面 → 身體抖動/看起來停頓）
@@ -4105,6 +4130,25 @@ class Leviathan {
       want += this.wrapPi(toC - want) * k;
     }
 
+    // ②a human75：聲納信標引導（點擊地面／水面）──在障礙迴避前先把方向偏過去，
+    //    讓 ②b 仍能用前探候選方向繞開礁岩；抵達 1.55 單位內或 12 秒到期就清除。
+    if (this.lure) {
+      const dx = this.lure.x - P.x, dy = this.lure.y - P.y;
+      const dd = Math.hypot(dx, dy);
+      if (this.hunt.active || this.wt >= this.lure.until) {
+        this.lure = null;
+      } else if (dd < 1.55) {
+        this.lure = null;
+        if (typeof huntMsg === "function") huntMsg("已抵達聲納信標");
+      } else {
+        const lh = Math.atan2(-dx / dd, dy / dd);       // 朝信標的 heading（forward = -sin, cos）
+        const pull = 0.58 + 0.34 * Math.min(1, dd / 6.0);
+        want += this.wrapPi(lh - want) * pull;
+      }
+    }
+
+    const lureAim = !!(this.lure && !this.hunt.active);   // human75：聲納信標引導中
+
     // ②b 障礙迴避（human67）：前方有礁岩/枯樹/巨影 → 選一側「切線」直接繞過。
     //    舊版把 want 轉向障礙的「正後方」，大角度繞回 → 看起來像撞到後 U 轉／原地打圈；
     //    新版只看前方走廊，對最近/最急的障礙取切線方向，接近時提早轉、略減速。
@@ -4136,7 +4180,11 @@ class Leviathan {
       const looks = [0.25, 0.9, 1.8];                  // 近距也探 → 不會貼著石頭磨
       const offs = [0, -0.28, 0.28, -0.58, 0.58, -0.95, 0.95,
                     -1.35, 1.35, -1.75, 1.75, -2.4, 2.4, -3.14, 3.14];
-      let curGap = 1e9, curClear = 1e9, bestH = P.heading, bestOff = 0, bestScore = -1e9;
+      // human75：一般巡游仍以「目前朝向」為基準（維持原來的平滑繞行）；
+      // 聲納信標引導時改用「想去方向」當基準，否則遇到礁岩時候選永遠偏袒原方向，
+      // 就算信標在背後也不肯大迴轉，只會越游越遠。
+      const baseH = lureAim ? want : P.heading;
+      let curGap = 1e9, curClear = 1e9, bestH = baseH, bestOff = 0, bestScore = -1e9;
       for (const o of nearObs) {
         const g = Math.hypot(P.x - o.x, P.y - o.y) - (o.r + bR + bPad);
         if (g < curClear) curClear = g;
@@ -4144,10 +4192,10 @@ class Leviathan {
       // human69：把上一幀的避障方向也放進候選，並給「沿用同側」一點遲滯紅利。
       // 舊版左右兩側分數常常只差 0.01，卻每幀翻面 → heading 以 ±70°/s 來回抖，
       // 遠看就像生物「一跳一跳」或繞石頭時停頓。遲滯讓它選定一側後先走完。
-      const prevOff = this._avoidH == null ? null : this.wrapPi(this._avoidH - P.heading);
+      const prevOff = this._avoidH == null ? null : this.wrapPi(this._avoidH - baseH);
       const cands = prevOff == null ? offs : [prevOff, ...offs];
       for (const off of cands) {
-        const h = P.heading + off;
+        const h = baseH + off;
         const fx = -Math.sin(h), fy = Math.cos(h);
         let gap = 1e9;
         for (const t of looks) {
@@ -4159,8 +4207,8 @@ class Leviathan {
         }
         if (off === 0) curGap = gap;
         const align = Math.cos(this.wrapPi(h - want));
-        const escape = Math.abs(off) > 2.0 ? 1.4 : 0;  // 只在真的被圍住時才大迴轉
-        let score = Math.min(gap, 2.0) * 1.8 + align * 0.9 - Math.abs(off) * 0.12 - escape;
+        const escape = Math.abs(off) > 2.0 ? (lureAim ? 0.08 : 1.4) : 0;  // 只在真的被圍住時才大迴轉
+        let score = Math.min(gap, 2.0) * 1.8 + align * 0.9 - Math.abs(off) * (lureAim ? 0.05 : 0.12) - escape;
         if (this._avoidOff != null) {
           const dPrev = Math.abs(this.wrapPi(off - this._avoidOff));
           if (dPrev < 0.18) score += 0.30;             // 沿用上一幀方向
@@ -4237,7 +4285,10 @@ class Leviathan {
     // 追擊時轉更快；近距離（<8）再加倍 → 不會被急轉的獵物甩開繞圈
     // 非追擊遇到障礙時也暫時放大轉速 → 半徑縮小，才來得及沿石頭切線繞過
     const hd = this.hunt.active ? (this.hunt.d || 99) : 99;
+    // human75：點擊聲納信標時也要「立刻有反應」→ 引導期間放大轉速（U 轉約 2 秒內完成），
+    // 信標消失/抵達就回到原本巡游轉速，平常行為不變。
     const maxRate = this.hunt.active ? (hd < 8 ? 3.6 : 2.2)
+                                    : lureAim ? 1.7 * (1 + 0.3 * avoidU)
                                     : 0.7 * (1 + 0.75 * avoidU);
     const wantRate = Math.max(-maxRate, Math.min(maxRate, dth / Math.max(dt, 1e-4)));
     // human69：轉向角速度也做一階平滑；目標左右翻面時身體不會瞬間反向抖動。
@@ -4340,6 +4391,13 @@ class Leviathan {
     const prevZ = P.z;
     let zt = -5.2 + 3.0 * Math.sin(w * 0.11 + 1.0);
     if (this.hunt.active) zt = this.hunt.walker.z + 0.8;   // 俯衝壓低追獵物
+    // human75：信標引導時往目標上方下潛（雲端深度限制在 -8.7 ~ -3.4，不貼地穿模）
+    if (this.lure && !this.hunt.active) {
+      const rawZ = this.lure.depthZ !== null && this.lure.depthZ !== undefined
+        ? this.lure.depthZ : this.lure.z + 4.0;
+      const lureZ = Math.max(-8.7, Math.min(-3.4, rawZ));
+      zt += (lureZ - zt) * 0.72;
+    }
     const hg = this.human;
     if (!this.hunt.active && hg && hg.hLg > 0) {
       // Ⅳ 隻起：腿長出來的同時「降到地面」→ 站高 = 地板 + 腿長 + 髖高補償
@@ -5695,13 +5753,16 @@ class Leviathan {
       // human71：同化波參數（只有生物本體吃；頭→尾前進、強度隨時間淡出）
       const aState = this.assim;
       const aOn = !!(aState && aState.t < aState.dur);
-      const aK = aOn ? Math.pow(1 - aState.t / aState.dur, 0.75) : 0;
+      const aSoft = !!(aState && aState.soft);             // human75：共鳴波不觸發完全體白波
+      const aK = aOn ? Math.pow(1 - aState.t / aState.dur, 0.75) * (aSoft ? 0.78 : 1) : 0;
       const aT = aOn ? Math.min(1, aState.t / aState.dur) : 1;
-      const aGlow = aState && aState.hue >= 0 && MUT_DEFS[aState.hue] ? MUT_DEFS[aState.hue].glow : [208, 220, 224];
+      const aGlow = aSoft
+        ? (this.assimSoftColor || [160, 224, 255])
+        : (aState && aState.hue >= 0 && MUT_DEFS[aState.hue] ? MUT_DEFS[aState.hue].glow : [208, 220, 224]);
       this.shader.setUniform("uAssim", aK);
       this.shader.setUniform("uAssimT", aT);
       this.shader.setUniform("uAssimColor", aGlow.map(v => v / 255));
-      this.shader.setUniform("uAssimFull", aOn && aState.hue < 0 ? 1.0 : 0.0);
+      this.shader.setUniform("uAssimFull", aOn && !aSoft && aState.hue < 0 ? 1.0 : 0.0);
       // 抽象碎片：抽象度 < 5% 收起來（讓「原始蝠翼造型」能完整重現）
       //（Skin 版 = 排除 faceHoles：眼窩/嘴縫不吃 uAlien 蒼白化，要保持近黑）
       const solid = (params.abs == null ? 75 : params.abs) >= 5

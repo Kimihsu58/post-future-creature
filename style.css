@@ -1,6 +1,7 @@
 /* ============================================================
    深海圖靈利維坦 — 逆世界觀察
-   展覽式極簡 UI：暖骨白 / 鐵鏽紅 / 冷霧青
+   展覽式極簡 UI：暖骨白 / 鐵鏽紅 / 冷霧青（深海模式轉冷青）
+   human75：直接點擊互動 / 導覽卡 / 純觀察模式 / 氛圍特效 / 觸控
    ============================================================ */
 
 :root {
@@ -9,6 +10,8 @@
   --ember: #d99a6c;
   --ember-hi: #ffd2a6;
   --mist: #8fa9b9;
+  --sea: #8fd4ee;
+  --sea-hi: #d7f4ff;
   --glass: rgba(13, 10, 12, .58);
   --line: rgba(235, 196, 160, .22);
 }
@@ -18,14 +21,23 @@
 html, body {
   width: 100%; height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   background: #070509;
   color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* p5 畫布鋪滿全螢幕，在 UI 底下 */
+/* p5 畫布鋪滿全螢幕，在 UI 底下；touch-action:none 讓單指環視／雙指縮放不帶動頁面 */
 main { position: fixed; inset: 0; z-index: 0; }
 canvas { display: block; }
+#sketch-holder canvas {
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+#sketch-holder canvas.dragging { cursor: grabbing !important; }
 
 /* 展覽外框：細線收邊，像被裝裱的畫面 */
 .frame {
@@ -33,7 +45,9 @@ canvas { display: block; }
   border: 1px solid rgba(235, 196, 160, .16);
   pointer-events: none;
   box-shadow: inset 0 0 90px rgba(0, 0, 0, .34);
+  transition: opacity .35s ease;
 }
+body[data-env="sea"] .frame { border-color: rgba(160, 215, 238, .15); }
 
 /* ---------------- 載入失敗紅色警告 ---------------- */
 .error-banner {
@@ -51,6 +65,12 @@ canvas { display: block; }
   background:
     linear-gradient(180deg, rgba(5, 4, 7, .46) 0%, transparent 22%),
     linear-gradient(0deg, rgba(5, 4, 7, .62) 0%, transparent 30%);
+  transition: opacity .35s ease, visibility .35s;
+}
+body[data-env="sea"] #hud {
+  background:
+    linear-gradient(180deg, rgba(3, 8, 14, .52) 0%, transparent 23%),
+    linear-gradient(0deg, rgba(2, 8, 14, .68) 0%, transparent 32%);
 }
 #hud .btn { pointer-events: auto; }
 
@@ -58,12 +78,15 @@ canvas { display: block; }
   max-width: 54ch;
   padding-top: 2px;
   text-shadow: 0 2px 22px rgba(0, 0, 0, .72);
+  transition: opacity .35s;
 }
 .eyebrow {
   font-size: 10px; font-weight: 500; letter-spacing: .32em;
   color: var(--ember); text-transform: uppercase;
   margin-bottom: 12px;
+  transition: color .4s;
 }
+body[data-env="sea"] .eyebrow { color: #9bd6ec; }
 #hud h1 {
   font-family: "Songti TC", "Noto Serif TC", "Source Han Serif TC", serif;
   font-size: clamp(27px, 3.1vw, 46px);
@@ -78,19 +101,35 @@ canvas { display: block; }
   color: var(--ink-dim);
 }
 
-/* 控制集中在左下，不用一整條 HUD 壓住天空 */
+/* 控制集中在左下：第一排主要互動、第二排展覽工具（不用一整條 HUD 壓住天空） */
 .controls {
   align-self: flex-start;
-  display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
   pointer-events: auto;
   margin-top: auto;
-  padding-top: 22px;
+  padding-top: 18px;
+  max-width: 100%;
 }
-.camera-label {
-  font-size: 10px; letter-spacing: .14em; color: var(--ink-dim);
-  margin-right: 5px; white-space: nowrap;
+.control-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
 }
-.camera-label b { color: var(--ember-hi); font-weight: 500; }
+.control-row.utility { gap: 5px; }
+.control-row.utility .chip {
+  font-size: 9.5px; padding: 5px 9px; letter-spacing: .07em;
+  background: rgba(15, 11, 13, .36);
+  border-color: rgba(230, 190, 155, .14);
+  color: rgba(210, 196, 180, .76);
+}
+.control-row.utility .btn:hover,
+.control-row.utility .btn.on {
+  background: rgba(72, 35, 24, .5);
+  border-color: rgba(255, 196, 145, .55);
+  color: var(--ember-hi);
+}
+.control-sep {
+  width: 1px; height: 15px; margin: 0 3px; align-self: center;
+  background: rgba(230, 190, 155, .16);
+}
 
 .chip {
   font-family: inherit;
@@ -100,12 +139,14 @@ canvas { display: block; }
   border: 1px solid rgba(230, 190, 155, .20);
   color: var(--ink-dim);
   backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
   white-space: nowrap;
+  user-select: none; -webkit-user-select: none;
 }
 .chip b { color: var(--ember-hi); font-weight: 500; }
 .btn {
   cursor: pointer; color: var(--ink);
-  transition: background .18s, border-color .18s, color .18s, transform .18s;
+  transition: background .18s, border-color .18s, color .18s, transform .18s, box-shadow .18s;
 }
 .btn:hover {
   background: rgba(72, 35, 24, .62);
@@ -114,15 +155,47 @@ canvas { display: block; }
   transform: translateY(-1px);
 }
 .btn:active { transform: translateY(0); }
+.btn:focus-visible, #ui-restore:focus-visible {
+  outline: 1px solid rgba(255, 210, 166, .8); outline-offset: 2px;
+}
 .btn.on {
   color: var(--ember-hi);
   border-color: rgba(255, 196, 145, .65);
   background: rgba(72, 35, 24, .55);
 }
+.cam-btn b { letter-spacing: .06em; margin-left: 2px; }
 #btn-auto.on::after {
   content: ""; display: inline-block; width: 5px; height: 5px;
   margin-left: 6px; border-radius: 50%; vertical-align: 1px;
   background: var(--ember-hi); box-shadow: 0 0 7px rgba(255, 196, 145, .85);
+}
+/* 深海環境：環境按鈕與相關高亮改冷青 */
+#btn-env[data-env="sea"] {
+  color: var(--sea-hi);
+  border-color: rgba(143, 212, 238, .52);
+  background: rgba(16, 46, 64, .56);
+}
+#btn-env[data-env="sea"]:hover {
+  background: rgba(22, 62, 86, .72);
+  border-color: rgba(176, 231, 252, .78);
+  color: #f1fbff;
+}
+body[data-env="sea"] .control-row.utility .btn:hover,
+body[data-env="sea"] .control-row.utility .btn.on {
+  background: rgba(16, 46, 64, .58);
+  border-color: rgba(143, 212, 238, .55);
+  color: var(--sea-hi);
+}
+#btn-sound.muted { color: rgba(196, 178, 164, .5); border-style: dashed; }
+#btn-call.struck { animation: call-struck .68s ease-out; }
+@keyframes call-struck {
+  0% { box-shadow: 0 0 0 0 rgba(255, 196, 145, .62); background: rgba(110, 54, 30, .72); color: #fff1e0; }
+  100% { box-shadow: 0 0 0 12px rgba(255, 196, 145, 0); background: rgba(72, 35, 24, .55); }
+}
+body[data-env="sea"] #btn-call.struck { animation-name: call-struck-sea; }
+@keyframes call-struck-sea {
+  0% { box-shadow: 0 0 0 0 rgba(143, 212, 238, .62); background: rgba(20, 62, 86, .78); color: #f1fbff; }
+  100% { box-shadow: 0 0 0 12px rgba(143, 212, 238, 0); background: rgba(16, 46, 64, .56); }
 }
 
 /* 技術資訊：預設收起，不搶畫面 */
@@ -131,6 +204,7 @@ canvas { display: block; }
   width: min(370px, 38vw);
   pointer-events: auto;
   text-align: right;
+  transition: opacity .3s;
 }
 #tech-panel summary {
   display: inline-block;
@@ -139,6 +213,7 @@ canvas { display: block; }
   padding: 5px 0;
   border-bottom: 1px solid rgba(220, 192, 168, .20);
 }
+body[data-env="sea"] #tech-panel summary { color: rgba(176, 214, 230, .62); border-bottom-color: rgba(160, 210, 232, .22); }
 #tech-panel summary::-webkit-details-marker { display: none; }
 #tech-panel summary:hover { color: var(--ember-hi); }
 #tech-panel .stats {
@@ -158,25 +233,216 @@ canvas { display: block; }
 
 .hint {
   align-self: flex-start;
-  margin-top: 11px;
-  font-size: 9.5px; letter-spacing: .16em; color: rgba(185, 163, 145, .55);
+  margin-top: 9px;
+  font-size: 9px; letter-spacing: .14em; color: rgba(185, 163, 145, .58);
   pointer-events: none;
+  max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* 捕食／同化提示：畫面中央偏上的細窄字幕，不用遊戲式大橫幅 */
+/* 捕食／同化／互動提示：畫面中央偏上的細窄字幕，不用遊戲式大橫幅 */
 #hunt-msg {
   position: fixed; top: 12vh; left: 50%; transform: translateX(-50%);
   padding: 8px 20px; border-radius: 1px;
-  background: rgba(10, 10, 13, .72); color: #e9e2d7;
+  background: rgba(10, 10, 13, .74); color: #e9e2d7;
   border-top: 1px solid rgba(208, 190, 160, .38);
   border-bottom: 1px solid rgba(208, 190, 160, .16);
   font-family: "Songti TC", "Noto Serif TC", serif;
-  font-size: 12.5px; letter-spacing: .16em; text-align: center;
+  font-size: 12.5px; letter-spacing: .16em; text-align: center; line-height: 1.6;
   opacity: 0; pointer-events: none; transition: opacity .3s;
-  z-index: 20; backdrop-filter: blur(8px);
+  z-index: 20; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  max-width: min(760px, calc(100vw - 32px));
+}
+body[data-env="sea"] #hunt-msg { border-top-color: rgba(150, 212, 236, .42); }
+#hunt-msg.show { opacity: 1; }
+
+/* ---------------- human75：共鳴聲納／信標特效（螢幕空間 DOM，不寫入畫布截圖） ---------------- */
+#fx-layer {
+  position: fixed; inset: 0; z-index: 6;
+  pointer-events: none; overflow: hidden;
+}
+.fx-sonar { position: absolute; width: 0; height: 0; pointer-events: none; }
+.fx-sonar::before {
+  content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%;
+  background: #ffe1c2; box-shadow: 0 0 18px 6px rgba(255, 176, 116, .55);
+  animation: sonar-core 1.05s ease-out forwards;
+}
+.fx-sonar.is-sea::before {
+  background: #e6f8ff; box-shadow: 0 0 20px 7px rgba(130, 214, 255, .6);
+}
+.fx-sonar span {
+  position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; border-radius: 50%;
+  border: 1.5px solid rgba(255, 200, 154, .78);
+  box-shadow: 0 0 18px rgba(255, 176, 116, .18), inset 0 0 12px rgba(255, 196, 150, .12);
+  opacity: 0;
+  animation: sonar-ring 1.35s cubic-bezier(.18, .7, .25, 1) forwards;
+}
+.fx-sonar.is-sea span {
+  border-color: rgba(160, 228, 255, .82);
+  box-shadow: 0 0 20px rgba(120, 208, 255, .22), inset 0 0 14px rgba(156, 226, 255, .16);
+}
+.fx-sonar span:nth-child(2) { animation-delay: .16s; }
+.fx-sonar span:nth-child(3) { animation-delay: .34s; }
+@keyframes sonar-ring {
+  0% { transform: scale(calc(.22 * var(--s, 1))); opacity: .95; }
+  55% { opacity: .5; }
+  100% { transform: scale(calc(4.2 * var(--s, 1))); opacity: 0; }
+}
+@keyframes sonar-core {
+  0% { transform: scale(.35); opacity: 1; }
+  25% { transform: scale(1.45); opacity: 1; }
+  100% { transform: scale(.6); opacity: 0; }
+}
+
+.fx-beacon { position: absolute; width: 0; height: 0; pointer-events: none; }
+.fx-beacon .core {
+  position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%;
+  background: #ffe0be; box-shadow: 0 0 16px 5px rgba(255, 176, 116, .68);
+  animation: beacon-core 1.7s ease-out forwards;
+}
+.fx-beacon.is-sea .core { background: #e2f8ff; box-shadow: 0 0 18px 6px rgba(130, 214, 255, .72); }
+.fx-beacon .pulse {
+  position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%;
+  border: 1px solid rgba(255, 200, 154, .82); opacity: 0;
+  animation: beacon-wave 1.55s ease-out forwards;
+}
+.fx-beacon.is-sea .pulse { border-color: rgba(160, 228, 255, .86); }
+.fx-beacon .pulse:nth-child(2) { animation-delay: .26s; }
+.fx-beacon .pulse:nth-child(3) { animation-delay: .52s; }
+.fx-beacon .pulse:nth-child(4) { animation-delay: .78s; }
+@keyframes beacon-wave {
+  0% { transform: scale(.25); opacity: .95; }
+  100% { transform: scale(3.4); opacity: 0; }
+}
+@keyframes beacon-core {
+  0% { transform: scale(.4); opacity: 1; }
+  18% { transform: scale(1.3); opacity: 1; }
+  100% { transform: scale(.75); opacity: 0; }
+}
+
+/* ---------------- human75：導覽卡（非模態） ---------------- */
+#tour-card {
+  position: fixed;
+  left: clamp(28px, 4vw, 56px);
+  top: clamp(184px, 27vh, 252px);
+  width: min(394px, calc(100vw - 56px));
+  z-index: 14;
+  padding: 16px 18px 13px;
+  color: var(--ink);
+  background:
+    linear-gradient(165deg, rgba(20, 16, 18, .88) 0%, rgba(9, 9, 12, .92) 100%);
+  border: 1px solid rgba(231, 197, 163, .26);
+  border-left: 2px solid var(--ember);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .46), inset 0 1px 0 rgba(255, 255, 255, .045);
+  backdrop-filter: blur(14px) saturate(.8); -webkit-backdrop-filter: blur(14px) saturate(.8);
+  pointer-events: auto;
+  transition: opacity .35s ease, border-color .35s ease;
+}
+#tour-card[hidden] { display: none !important; }
+#tour-card.tour-anim { animation: tour-in .4s cubic-bezier(.2, .7, .2, 1); }
+body[data-env="sea"] #tour-card { border-left-color: var(--sea); }
+@keyframes tour-in {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.tour-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.tour-kicker {
+  font-size: 8.5px; letter-spacing: .26em; text-transform: uppercase;
+  color: var(--ember); white-space: nowrap;
+}
+body[data-env="sea"] .tour-kicker { color: #9bd6ec; }
+.tour-count {
+  font-family: "SF Mono", "Menlo", "Consolas", monospace;
+  font-size: 9px; letter-spacing: .16em; color: rgba(230, 215, 196, .6);
   white-space: nowrap;
 }
-#hunt-msg.show { opacity: 1; }
+#tour-title {
+  font-family: "Songti TC", "Noto Serif TC", "Source Han Serif TC", serif;
+  font-weight: 500; font-size: clamp(19px, 1.7vw, 23px);
+  letter-spacing: .10em; line-height: 1.32; color: #f4e8d7;
+}
+#tour-body {
+  margin-top: 8px;
+  font-size: 12.5px; line-height: 1.88; letter-spacing: .035em;
+  color: rgba(228, 217, 201, .85);
+  min-height: 3.7em;
+}
+.tour-foot {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+  margin-top: 13px; padding-top: 11px;
+  border-top: 1px solid rgba(230, 210, 190, .12);
+}
+.tour-foot .chip { font-size: 10px; padding: 6px 11px; }
+.tour-foot .tour-next {
+  margin-left: auto;
+  background: rgba(79, 38, 24, .62);
+  border-color: rgba(255, 196, 145, .55);
+  color: var(--ember-hi);
+}
+.tour-foot .tour-next:hover { background: rgba(118, 57, 33, .74); color: #fff2e2; }
+body[data-env="sea"] .tour-foot .tour-next {
+  background: rgba(16, 48, 66, .68);
+  border-color: rgba(143, 212, 238, .55);
+  color: var(--sea-hi);
+}
+body[data-env="sea"] .tour-foot .tour-next:hover { background: rgba(22, 64, 88, .82); color: #f1fbff; }
+.tour-foot .tour-exit {
+  background: transparent; border-color: transparent;
+  color: rgba(202, 188, 170, .58); padding-left: 7px; padding-right: 7px;
+}
+.tour-foot .tour-exit:hover { background: rgba(72, 35, 24, .22); border-color: rgba(255, 196, 145, .2); color: var(--ember-hi); }
+#tour-prev[disabled] { opacity: .28; cursor: default; pointer-events: none; }
+body.tour-on #btn-tour { color: var(--ember-hi); border-color: rgba(255, 196, 145, .65); background: rgba(72, 35, 24, .55); }
+body.tour-on #tech-panel { opacity: .35; }
+
+/* 同化帳頁導覽高亮（第 4 步：六器官） */
+#evo-panel { transition: opacity .35s ease, border-color .3s; }
+#evo-panel.tour-highlight {
+  border-top-color: rgba(255, 210, 166, .74);
+  animation: evo-tour-pulse 1.9s ease-in-out infinite;
+}
+#evo-panel.tour-highlight::before { width: 62px; background: var(--accent); opacity: 1; transition: width .35s ease, background .35s ease; }
+@keyframes evo-tour-pulse {
+  0%, 100% { box-shadow: 0 22px 58px rgba(0, 0, 0, .36), 0 0 0 0 rgba(255, 198, 146, 0); }
+  50% { box-shadow: 0 22px 58px rgba(0, 0, 0, .36), 0 0 0 1px rgba(255, 205, 160, .45), 0 0 34px rgba(255, 180, 120, .16); }
+}
+
+/* ---------------- human75：純觀察模式／恢復按鈕／快門白閃 ---------------- */
+#ui-restore {
+  position: fixed; right: clamp(18px, 2.4vw, 30px); bottom: clamp(14px, 2vw, 24px);
+  z-index: 60; display: none; align-items: center; gap: 6px;
+  opacity: .34; font-size: 9px; padding: 5px 9px;
+  background: rgba(10, 9, 12, .46); border-color: rgba(230, 190, 155, .18);
+  color: var(--ink-dim); pointer-events: auto;
+  transition: opacity .25s ease, background .2s, color .2s;
+}
+#ui-restore[hidden] { display: none !important; }
+#ui-restore b {
+  font-family: "SF Mono", "Menlo", "Consolas", monospace; font-size: 8.5px;
+  border: 1px solid rgba(230, 190, 155, .26); border-radius: 2px; padding: 0 4px;
+}
+#ui-restore:hover, #ui-restore:focus-visible { opacity: .96; background: rgba(40, 24, 18, .7); color: var(--ember-hi); }
+body.ui-hidden #hud,
+body.ui-hidden #evo-panel,
+body.ui-hidden #tour-card,
+body.ui-hidden .frame {
+  opacity: 0 !important; visibility: hidden !important; pointer-events: none !important;
+}
+body.ui-hidden #hud .btn,
+body.ui-hidden #hud * { pointer-events: none !important; }
+body.ui-hidden #ui-restore { display: inline-flex; }
+body.ui-hidden #tech-panel { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+
+#shutter {
+  position: fixed; inset: 0; z-index: 80; pointer-events: none;
+  background: #fff7eb; opacity: 0;
+}
+#shutter.flash { animation: shutter-flash .42s ease-out; }
+@keyframes shutter-flash {
+  0% { opacity: 0; }
+  12% { opacity: .5; }
+  100% { opacity: 0; }
+}
 
 /* ---------------- human71 深淵同化：右下角標本帳頁 ----------------
    深色檢體帳：骨白細線、單一餘燼指示。拿掉彩色點點與大字階段標籤；
@@ -424,19 +690,110 @@ canvas { display: block; }
   .evo-total b { font-size: 38px; }
   .evo-ruler { margin-top: 7px; padding-top: 7px; }
   .evo-list li { min-height: 34px; padding: 3px 0; }
+  .controls { padding-top: 12px; gap: 5px; }
+  .hint { margin-top: 6px; }
 }
 @media (max-width: 860px), (max-height: 560px) {
   #evo-panel { display: none; }
 }
 
+/* 短螢幕（橫向手機／小筆電）：導覽卡改放右上，避免壓到左下控制列 */
+@media (max-height: 640px) and (min-width: 721px) {
+  /* human75：短螢幕品牌在左上、導覽卡在右上 → 提示條改放左上品牌下方，兩者都不重疊 */
+  #hunt-msg {
+    left: clamp(20px, 4vw, 48px); right: auto; transform: none;
+    top: calc(12vh + 82px); text-align: left;
+    max-width: min(340px, calc(100vw - 400px));
+  }
+  #tour-card {
+    /* human75：避開頂端提示條（12vh 起、約 34px 高），不再壓到卡片上緣 */
+    left: auto; right: clamp(20px, 4vw, 48px); top: calc(12vh + 54px); bottom: auto;
+    width: min(336px, 46vw);
+    padding: 12px 14px 10px;
+  }
+  #tour-title { font-size: 18px; letter-spacing: .07em; }
+  #tour-body { font-size: 11.5px; line-height: 1.68; margin-top: 6px; min-height: 0; }
+  .tour-top { margin-bottom: 5px; }
+  .tour-foot { margin-top: 9px; padding-top: 8px; }
+}
+
+/* 行動裝置：控制列改為貼底兩排，導覽卡浮在控制列上方 */
 @media (max-width: 720px) {
-  .frame { inset: 9px; }
-  #hud { padding: 22px 20px; }
-  #hud h1 { font-size: 25px; letter-spacing: .06em; }
+  .frame { inset: 8px; }
+  #hud {
+    padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+             max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  .brand { max-width: 68vw; padding-top: 0; }
+  .eyebrow { font-size: 8px; letter-spacing: .22em; margin-bottom: 7px; }
+  #hud h1 { font-size: clamp(22px, 6.4vw, 28px); letter-spacing: .05em; }
   .subtitle { display: none; }
-  #tech-panel { top: 22px; right: 20px; width: 52vw; }
-  .camera-label, .hint { display: none; }
-  .controls { gap: 5px; }
-  .chip { font-size: 10px; padding: 5px 8px; }
-  #stat-build { right: 20px; bottom: 18px; }
+  #tech-panel {
+    top: max(18px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
+    width: auto; max-width: 38vw;
+  }
+  #tech-panel summary { font-size: 8.5px; letter-spacing: .16em; padding: 4px 0; }
+  #tech-panel .stats { width: min(78vw, 300px); }
+  .controls { width: 100%; padding-top: 10px; gap: 5px; }
+  .control-row { gap: 5px; }
+  .control-row.utility { gap: 4px; }
+  .chip { font-size: 10px; padding: 6px 9px; letter-spacing: .05em; min-height: 31px; }
+  .control-row.utility .chip { font-size: 9.5px; padding: 5px 8px; min-height: 29px; }
+  .control-sep { height: 14px; margin: 0 1px; }
+  .hint {
+    display: block; margin-top: 7px; font-size: 8.5px; letter-spacing: .05em;
+    opacity: .82; max-width: 100%;
+  }
+  #stat-build { display: none; }
+  /* human75：直向手機提示條下移越過標題（≤76px），避免壓到品牌字；橫向另有覆寫 */
+  #hunt-msg { top: max(9.5vh, 76px); font-size: 11.5px; padding: 7px 14px; letter-spacing: .08em; line-height: 1.55; }
+  #ui-restore {
+    right: max(14px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+    padding: 8px 11px; font-size: 10px; opacity: .42;
+  }
+  #tour-card {
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    top: auto; bottom: var(--tour-gap, 122px);   /* human75：JS 依實際控制列高度更新，預設 122px */
+    width: auto; padding: 13px 14px 11px;
+  }
+  #tour-title { font-size: 18px; letter-spacing: .06em; }
+  #tour-body { font-size: 11.5px; line-height: 1.75; margin-top: 6px; letter-spacing: .02em; min-height: 0; }
+  .tour-top { margin-bottom: 6px; }
+  .tour-kicker { font-size: 7.5px; letter-spacing: .18em; }
+  .tour-count { font-size: 8.5px; }
+  .tour-foot { margin-top: 10px; padding-top: 9px; gap: 5px; }
+  .tour-foot .chip { padding: 7px 11px; min-height: 34px; font-size: 10px; }
+  body.tour-on #tech-panel { opacity: 0; pointer-events: none; }
+}
+@media (max-width: 370px) {
+  /* human75：320px 窄機型壓縮間距，讓六顆主要按鈕仍排成一排（不孤零零折行） */
+  .controls { gap: 4px; }
+  .control-row { gap: 4px; }
+  .control-row .chip { font-size: 9.5px; padding: 5px 6px; letter-spacing: .02em; }
+  .control-row.utility { gap: 3px; }
+  .control-row.utility .chip { font-size: 9px; padding: 5px 6px; letter-spacing: .02em; }
+  .control-sep { display: none; }
+  #tour-body { font-size: 11px; line-height: 1.65; }
+}
+/* 手機橫向且高度很短：導覽卡改放右上，品牌縮小，控制列壓縮 */
+@media (max-width: 720px) and (max-height: 520px) {
+  .eyebrow { display: none; }
+  #hud h1 { font-size: 20px; }
+  .brand { max-width: 44vw; }
+  .hint { display: none; }
+  #hunt-msg { top: 9.5vh; }   /* 橫向品牌已隱藏，提示條維持原本 9.5vh（導覽卡 top 依此計算） */
+  #tour-card {
+    /* human75：避開手機版頂端提示條（9.5vh 起） */
+    left: auto; right: max(10px, env(safe-area-inset-right)); top: calc(9.5vh + 46px); bottom: auto;
+    width: min(60vw, 350px); padding: 10px 12px 9px;
+  }
+  #tour-title { font-size: 16px; }
+  #tour-body { font-size: 10.5px; line-height: 1.6; }
+  .tour-foot { margin-top: 7px; padding-top: 6px; }
+  .brand { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tour-card.tour-anim, #evo-panel.tour-highlight, #btn-call.struck { animation: none; }
+  #hud, #tour-card, #evo-panel, .frame, #ui-restore { transition-duration: .01ms; }
 }

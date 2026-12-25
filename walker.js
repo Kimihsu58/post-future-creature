@@ -254,6 +254,7 @@ class GroundWalker {
     this.swallow = null; this.scaleK = 1;          // 吞食狀態全部清掉
     this.speed = 0; this.step = 0; this.wt = 3;
     this.paused = false; this.pauseT = 6;
+    this.startleT = 0;                             // human75：利維坦共鳴驚嚇的剩餘秒數
     this.baseDir = 2.0;
     this.cos = Math.cos(this.heading); this.sin = Math.sin(this.heading);
     this.z = this.levi.floorZ(this.x, this.y) + 0.56;
@@ -425,9 +426,12 @@ class GroundWalker {
     const H = this.levi.hunt;
     const L = this.levi.pose;
     const dL = Math.hypot(L.x - this.x, L.y - this.y);
+    // human75：利維坦共鳴（點牠／Q）讓 16 單位內的甲獸受驚快跑一小段
+    if (this.startleT > 0) this.startleT = Math.max(0, this.startleT - dt);
     const hunted = !!(H && H.active && H.walker === this);
     const scatter = !!(H && H.active) && !hunted && dL < 10;
-    const flee = hunted || scatter;
+    const startled = this.startleT > 0 && dL < 16;
+    const flee = hunted || scatter || startled;
     if (flee) {
       want = Math.atan2(-(L.x - this.x), (L.y - this.y));
       this.paused = false;
@@ -442,7 +446,7 @@ class GroundWalker {
       }
     }
     const goal = this.paused ? 0
-               : (hunted ? 2.15 : scatter ? 1.7 : 1.35);  // 目標速度（被追的飆最快）
+               : (hunted ? 2.15 : (scatter || startled) ? 1.9 : 1.35);  // 目標速度（被追的飆最快）
     this.speed += Math.max(-2.2 * dt, Math.min(2.2 * dt, goal - this.speed));
 
     // ③ 出界拉回 + 枯樹/礁岩避開（obstacles 由利維坦共用）

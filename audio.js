@@ -10,6 +10,8 @@
 //     立體緩移＋次低音＋氣息墊；保留無失真、不噁心的玻璃鯨歌方向。
 //   介面不變：roar / bite / twist / swallow / evolve / toggle（驗證腳本依賴）
 //   掛載點：leviathan.js startHunt、walker.js eatenBy/吞完、sketch.js 進食數增加
+//   human75：加入兩種環境的常駐氛圍（ambient：深海低頻水壓／逆世界風暴）、
+//     與閃電同步的遠雷（thunder）、共鳴與信標的玻璃回聲（sonar）；全部仍為程序合成。
 // ============================================================================
 const SFX = {
   ctx: null,
@@ -22,7 +24,11 @@ const SFX = {
   audioFailed: false,      // AudioContext 無法建立時不再重試，也不能讓 setup 掛掉
   muted: (typeof localStorage !== "undefined" && localStorage.getItem("sfxMuted") === "1"),
   // 除錯計數：各音效被呼叫次數（CDP 驗證「事件真的有觸發音效」用）
-  counts: { roar: 0, bite: 0, twist: 0, swallow: 0, evolve: 0 },
+  counts: { roar: 0, bite: 0, twist: 0, swallow: 0, evolve: 0, sonar: 0, thunder: 0 },
+  // human75：常駐環境音（由 sketch.js setEnv 指定；首次互動解鎖後才真的建構節點）
+  ambientEnv: "up",
+  _ambientNodes: null,
+  _ambientEnvActive: null,
 
   // ---- 基礎：AudioContext（瀏覽器要求使用者互動後才能出聲） ----
   // human71b：new AudioContext() 實測同步阻塞 ~60ms（macOS Chromium）。在 setup 先預熱，
@@ -86,15 +92,167 @@ const SFX = {
   unlock() {
     this.userActive = true;
     const c = this.ensure();
-    if (c && c.state === "suspended") c.resume().catch(() => {});
+    if (c && c.state === "suspended") {
+      c.resume().then(() => this.ambient(this.ambientEnv)).catch(() => {});
+    } else if (c) {
+      this.ambient(this.ambientEnv);
+    }
   },
 
   setMuted(m) {
     this.muted = !!m;
     try { localStorage.setItem("sfxMuted", this.muted ? "1" : "0"); } catch (e) {}
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.85;
+    // 靜音時把常駐氛圍節點停掉（省 CPU）；解除靜音後接回來（尚未互動時 unlock 會再呼叫）
+    if (this.muted) this._stopAmbient(true);
+    else if (this.userActive) this.unlock();
   },
   toggle() { this.setMuted(!this.muted); return this.muted; },
+
+  // --------------------------------------------------------------------------
+  // human75：常駐環境氛圍（零音檔、程序合成）
+  //   深海 = 低頻水壓噪音＋緩慢呼吸的玻璃諧波；逆世界 = 風暴風切＋遠方低鳴
+  //   只在 gate() 放行（已解鎖、未靜音、context running）時建構；切換環境會交叉淡出。
+  // --------------------------------------------------------------------------
+  _stopAmbient(fast = false) {
+    const n = this._ambientNodes;
+    this._ambientNodes = null;
+    this._ambientEnvActive = null;
+    if (!n) return;
+    try {
+      const now = this.ctx ? this.ctx.currentTime : 0;
+      if (n.bus && n.bus.gain) {
+        n.bus.gain.cancelScheduledValues(now);
+        n.bus.gain.setValueAtTime(Math.max(0.0001, n.bus.gain.value), now);
+        n.bus.gain.exponentialRampToValueAtTime(0.0001, now + (fast ? 0.2 : 0.9));
+      }
+      setTimeout(() => {
+        for (const s of n.sources) { try { s.stop(); } catch (e) {} }
+        try { n.bus.disconnect(); } catch (e) {}
+      }, fast ? 320 : 1100);
+    } catch (e) {}
+  },
+
+  _startAmbient(c, envName) {
+    const t = c.currentTime;
+    const bus = c.createGain();
+    bus.gain.setValueAtTime(0.0001, t);
+    bus.gain.exponentialRampToValueAtTime(1.0, t + 2.4);
+    bus.connect(this.master);
+    const sources = [];
+
+    // 噪音層：loop 白噪音 → 濾波；LFO 慢慢推動音量或濾波中心頻率（海浪／風的呼吸）
+    const noiseLayer = (type, freq, q, gain, lfoRate, lfoDepth, target = "gain") => {
+      const src = c.createBufferSource();
+      src.buffer = this.noiseBuf; src.loop = true;
+      const f = c.createBiquadFilter();
+      f.type = type; f.frequency.value = freq; f.Q.value = q;
+      const g = c.createGain(); g.gain.value = gain;
+      src.connect(f).connect(g).connect(bus);
+      src.start(t, Math.random() * 1.5);
+      sources.push(src);
+      if (lfoRate) {
+        const lfo = c.createOscillator();
+        lfo.type = "sine"; lfo.frequency.value = lfoRate;
+        const lg = c.createGain(); lg.gain.value = lfoDepth;
+        lfo.connect(lg).connect(target === "freq" ? f.frequency : g.gain);
+        lfo.start(t); sources.push(lfo);
+      }
+    };
+    // 低頻以正弦為主，慢慢脈動；第二泛音讓音色不至於像測試訊號
+    const drone = (freq, gain, type, pan, lfoRate, lfoDepth) => {
+      const o = c.createOscillator();
+      o.type = type; o.frequency.value = freq;
+      const g = c.createGain(); g.gain.value = gain;
+      if (lfoRate) {
+        const lfo = c.createOscillator();
+        lfo.type = "sine"; lfo.frequency.value = lfoRate;
+        const lg = c.createGain(); lg.gain.value = lfoDepth;
+        lfo.connect(lg).connect(g.gain);
+        lfo.start(t); sources.push(lfo);
+      }
+      let dest = g;
+      if (pan && typeof c.createStereoPanner === "function") {
+        const p = c.createStereoPanner(); p.pan.value = pan;
+        g.connect(p); dest = p;
+      }
+      o.connect(g);
+      dest.connect(bus);
+      o.start(t);
+      sources.push(o);
+    };
+
+    if (envName === "sea") {
+      noiseLayer("lowpass", 210, 0.65, 0.115, 0.07, 0.035, "gain");
+      noiseLayer("bandpass", 680, 1.3, 0.018, 0.11, 120, "freq");
+      drone(54.5, 0.038, "sine", -0.25, 0.055, 0.018);
+      drone(81.8, 0.020, "sine", 0.25, 0.08, 0.010);
+    } else {
+      noiseLayer("bandpass", 360, 0.62, 0.060, 0.11, 0.024, "gain");
+      noiseLayer("bandpass", 360, 0.62, 0.060, 0.085, 95, "freq");
+      noiseLayer("lowpass", 150, 0.8, 0.060, 0.05, 0.022, "gain");
+      noiseLayer("highpass", 2400, 0.4, 0.006, 0.09, 500, "freq");
+      drone(48.9, 0.036, "sine", 0.18, 0.045, 0.015);
+      drone(73.4, 0.012, "triangle", -0.2, 0.07, 0.006);
+    }
+    this._ambientNodes = { bus, sources };
+    this._ambientEnvActive = envName;
+  },
+
+  ambient(envName) {
+    if (envName === "sea" || envName === "up") this.ambientEnv = envName;
+    // 不在這裡 ensure()：避免設定環境時就偷建 AudioContext；尚未解鎖/靜音就只記住 env
+    const c = this.ctx;
+    if (!c || c.state !== "running" || this.muted) return;
+    if (this._ambientEnvActive === this.ambientEnv && this._ambientNodes) return;
+    this._stopAmbient();
+    try { this._startAmbient(c, this.ambientEnv); }
+    catch (e) { this._ambientNodes = null; this._ambientEnvActive = null; }
+  },
+
+  // 遠雷（逆世界閃電時呼叫）：低通噪音＋低頻滾動，營造距離感
+  thunder({ when = 0, strength = 1 } = {}) {
+    this.counts.thunder++;
+    const c = this.gate();
+    if (!c) return;
+    const t = c.currentTime + when;
+    const k = Math.max(0.3, Math.min(1.5, strength));
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf; src.loop = true;
+    const lp = c.createBiquadFilter();
+    lp.type = "lowpass"; lp.Q.value = 0.5;
+    lp.frequency.setValueAtTime(180 + 320 * k, t);
+    lp.frequency.exponentialRampToValueAtTime(65, t + 1.7);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.26 * k, t + 0.055);
+    g.gain.exponentialRampToValueAtTime(0.07 * k, t + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.0);
+    src.connect(lp).connect(g);
+    g.connect(this.master); g.connect(this.verbSend);
+    src.start(t, Math.random() * 1.3); src.stop(t + 2.05);
+    const o = c.createOscillator();
+    o.type = "sine";
+    o.frequency.setValueAtTime(58, t);
+    o.frequency.exponentialRampToValueAtTime(30, t + 1.5);
+    const og = c.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.linearRampToValueAtTime(0.16 * k, t + 0.08);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
+    o.connect(og).connect(this.master);
+    o.start(t); o.stop(t + 1.75);
+  },
+
+  // 共鳴／信標的玻璃回聲（不刺耳；環境不同可改頻率）
+  sonar({ freq = 783.99, amp = 0.075, dur = 1.2, pan = 0 } = {}) {
+    this.counts.sonar++;
+    const c = this.gate();
+    if (!c) return;
+    const t = c.currentTime;
+    this._bell(t, freq, amp, dur, pan);
+    this._bell(t + 0.14, freq * 1.5, amp * 0.42, dur * 0.8, -pan);
+    this._air(t + 0.02, dur * 0.65, amp * 0.35, 1700, 3000, 1.15);
+  },
 
   // --------------------------------------------------------------------------
   // 玻璃鈴音：正弦基頻＋泛音（2.01 / 3.02 / 4.16 倍）→ 清脆、不刺耳

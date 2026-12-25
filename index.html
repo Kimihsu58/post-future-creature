@@ -2,9 +2,11 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070509">
   <title>深海圖靈利維坦 • 逆世界觀察</title>
-  <link rel="stylesheet" href="style.css?v=human74">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css?v=human75">
 </head>
 <body>
   <!-- ══════════ 載入失敗時的紅色警告（正常時隱藏） ══════════ -->
@@ -16,6 +18,9 @@
   <!-- 展覽式外框：只做視覺收邊，不攔截滑鼠 -->
   <div class="frame" aria-hidden="true"></div>
 
+  <!-- 共鳴波／信標的螢幕空間特效層（不攔截操作、不寫入截圖） -->
+  <div id="fx-layer" aria-hidden="true"></div>
+
   <!-- ══════════ 極簡 HUD：標題／控制／技術資訊收在角落 ══════════ -->
   <header id="hud">
     <div class="brand">
@@ -24,13 +29,24 @@
       <p class="subtitle">玻璃、風暴與記憶的一份生態觀察</p>
     </div>
 
-    <div class="controls" aria-label="控制">
-      <span class="camera-label">視角 <b id="view-mode-label">自由軌道</b></span>
-      <button class="chip btn" id="btn-pause" title="空白鍵">暫停</button>
-      <button class="chip btn" id="btn-reset" title="R">重置</button>
-      <button class="chip btn" id="btn-hunt" title="F">捕食</button>
-      <button class="chip btn" id="btn-auto" title="E 自主同化" aria-pressed="false">自主</button>
-      <button class="chip btn" id="btn-sound" title="M">音效</button>
+    <div class="controls" aria-label="互動控制">
+      <div class="control-row primary">
+        <button class="chip btn cam-btn" id="btn-cam" type="button" title="C 切換視角（自由軌道 → 跟隨 → 頭部特寫）">視角 <b id="view-mode-label">自由軌道</b></button>
+        <button class="chip btn" id="btn-env" type="button" title="B 切換環境（深海 ↔ 逆世界）" data-env="up">逆世界</button>
+        <button class="chip btn" id="btn-call" type="button" title="Q 共鳴（也可以點擊利維坦）">共鳴</button>
+        <button class="chip btn" id="btn-hunt" type="button" title="F 捕食（也可以點擊地行獸）">捕食</button>
+        <button class="chip btn" id="btn-auto" type="button" title="E 自主同化" aria-pressed="false">自主</button>
+        <button class="chip btn" id="btn-sound" type="button" title="M 音效">音效</button>
+      </div>
+      <div class="control-row utility">
+        <button class="chip btn" id="btn-tour" type="button" title="T 開啟導覽">導覽</button>
+        <button class="chip btn" id="btn-pause" type="button" title="空白鍵">暫停</button>
+        <button class="chip btn" id="btn-reset" type="button" title="R">重置</button>
+        <span class="control-sep" aria-hidden="true"></span>
+        <button class="chip btn" id="btn-photo" type="button" title="P 儲存觀察截圖 PNG">拍照</button>
+        <button class="chip btn" id="btn-full" type="button" title="U 全螢幕">全螢幕</button>
+        <button class="chip btn" id="btn-hide" type="button" title="H 隱藏介面">隱藏</button>
+      </div>
     </div>
 
     <details id="tech-panel">
@@ -41,14 +57,30 @@
         <span class="chip">多邊形 <b id="stat-polys">--</b></span>
         <span class="chip">游動 <b id="stat-freq">1.9x</b></span>
         <span class="chip">進食 <b id="stat-meals">0</b></span>
+        <span class="chip">環境 <b id="stat-env">逆世界</b></span>
         <span class="chip">器官 <b id="stat-alien">—</b></span>
         <span class="chip">自主同化 <b id="stat-evo">休眠</b></span>
       </div>
     </details>
 
-    <div class="hint">拖曳環視 · 滾輪接近 · F 捕食 · E 自主同化 · M 音效</div>
+    <div class="hint" id="hud-hint">拖曳環視 · 右鍵平移 · 滾輪縮放 · 點利維坦共鳴 · 點水面／地面引導 · 點甲獸捕食 · T 導覽</div>
     <span class="chip" id="stat-build" title="目前載入的腳本版本（與磁碟不符＝吃到舊快取，請 Cmd+Shift+R）">版本 <b id="stat-build-v">--</b></span>
   </header>
+
+  <!-- human75：導覽卡（非模態，不擋住畫面；可逐步操作相機、環境與共鳴） -->
+  <section id="tour-card" hidden aria-live="polite" aria-label="導覽">
+    <div class="tour-top">
+      <span class="tour-kicker">GUIDED TOUR · 觀察導覽</span>
+      <span class="tour-count" id="tour-count">01 / 06</span>
+    </div>
+    <h2 id="tour-title"></h2>
+    <p id="tour-body"></p>
+    <div class="tour-foot">
+      <button class="chip btn" id="tour-prev" type="button">上一步</button>
+      <button class="chip btn tour-next" id="tour-next" type="button">下一步</button>
+      <button class="chip btn tour-exit" id="tour-exit" type="button">結束</button>
+    </div>
+  </section>
 
   <!-- human71 深淵同化：右下角標本帳頁（同化量尺 / 六器官組織刻度 / 自主同化狀態） -->
   <aside id="evo-panel" aria-label="同化狀態">
@@ -79,6 +111,12 @@
     </div>
   </aside>
 
+  <!-- 隱藏介面時的恢復入口（按 H 也可切回） -->
+  <button id="ui-restore" class="chip btn" type="button" title="H 顯示介面">顯示介面 <b>H</b></button>
+
+  <!-- 拍照快門白閃 -->
+  <div id="shutter" aria-hidden="true"></div>
+
   <div id="hunt-msg"></div>
 
   <!-- p5.js 本地版（離線可用）；模型資料必須在 sketch 之前載入 -->
@@ -96,13 +134,13 @@
   </script>
   <script src="lib/p5.min.js"></script>
   <script src="data/leviathan.js"></script>
-  <script src="data/env.js?v=human74"></script>
+  <script src="data/env.js?v=human75"></script>
   <!-- 磁碟版版本號：sketch.js 會拿它跟 leviathan.js 的 LEVI_BUILD 比對 → HUD 徽章顯示 -->
-  <script>window.BUILD_TAG = "human74";</script>
-  <script src="audio.js?v=human74"></script>
-  <script src="leviathan.js?v=human74"></script>
-  <script src="walker.js?v=human74"></script>
-  <script src="post.js?v=human74"></script>
-  <script src="sketch.js?v=human74"></script>
+  <script>window.BUILD_TAG = "human75";</script>
+  <script src="audio.js?v=human75"></script>
+  <script src="leviathan.js?v=human75"></script>
+  <script src="walker.js?v=human75"></script>
+  <script src="post.js?v=human75"></script>
+  <script src="sketch.js?v=human75"></script>
 </body>
 </html>
